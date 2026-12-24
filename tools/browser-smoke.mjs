@@ -1,0 +1,163 @@
+// Browser smoke test: drives every screen of the app in headless Chromium and fails on any console
+// error, page error or request that leaves the local server. Needs Playwright, like the screenshot tool:
+//   node tools/browser-smoke.mjs            (PLAYWRIGHT_MODULE=/path/to/playwright to point at a copy)
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { startStaticServer } from './static-server.mjs';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
+const server = await startStaticServer(join(root, 'game'));
+const browser = await chromium.launch();
+const problems = [];
+const passed = [];
+const check = async (name, fn) => {
+  try {
+    await fn();
+    passed.push(name);
+  } catch (err) {
+    problems.push(`${name}: ${err.message}`);
+  }
+};
+
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.on('console', (msg) => msg.type() === 'error' && problems.push(`console: ${msg.text()}`));
+  page.on('pageerror', (err) => problems.push(`pageerror: ${err.message}`));
+  page.on('request', (req) => { const u = req.url(); if (!u.startsWith(server.origin) && !u.startsWith('blob:') && !u.startsWith('data:')) problems.push(`network: ${u}`); });
+  // Each check starts from a fresh page load (the app keeps loaded bots in memory only).
+  const open = async (hash) => {
+    await page.goto('about:blank');
+    await page.goto(`${server.origin}/index.html${hash}`);
+    await page.waitForSelector('#view > section');
+  };
+  const text = (sel) => page.locator(sel).first().innerText();
+
+  await check('arena plays, pauses and steps', async () => {
+    await open('#/arena?a=sprint%401&b=taktik%402&seed=42&speed=4&play=1');
+    await page.waitForTimeout(1300);
+    const playing = await text('.step-count');
+    assert.ok(Number(/Step (\d+)/.exec(playing)[1]) >= 3, playing);
+    await page.click('.ctl.play');
+    const paused = await text('.step-count');
+    await page.waitForTimeout(500);
+    assert.equal(await text('.step-count'), paused);
+    await page.click('button[title^="Step back"]');
+    const n = Number(/Step (\d+)/.exec(paused)[1]);
+    assert.equal(await text('.step-count'), `Step ${n - 1} / 60`);
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await text('.step-count'), `Step ${n} / 60`);
+    await page.click('button[title="Jump to the end"]');
+    assert.match(await text('.verdict'), /wins the duel|Draw/);
+    assert.equal(await text('#seed-value'), '42');
+  });
+
+  await check('arena: the same seed shows the same hash after reload and a new seed another', async () => {
+    await open('#/arena?a=marge%401&b=zufall-fix%401&seed=abc');
+    const h1 = await text('#log-hash');
+    await page.reload();
+    await page.waitForSelector('#log-hash');
+    assert.equal(await text('#log-hash'), h1);
+    await page.click('text=Next seed');
+    assert.equal(await text('#seed-value'), 'abc-1');
+    assert.notEqual(await text('#log-hash'), h1);
+  });
+
+  await check('replay steps and verifies', async () => {
+    await open('#/replay?a=taktik%402&b=marge%401&seed=20261224&step=17');
+    assert.match(await text('.verify-chip'), /identical log/);
+    assert.match(await text('.order-title'), /Order 17/);
+    await page.click('.scrubber button[title^="Next"]');
+    assert.match(await text('.order-title'), /Order 18/);
+    await page.click('.leg-table tbody tr:nth-child(3)');
+    assert.match(await text('.order-title'), /Order 3/);
+    assert.match(await text('.why'), /Order 3:/);
+  });
+
+  await check('leaderboard runs and links to a replay', async () => {
+    await open('#/leaderboard?base=league&count=4');
+    assert.equal(await page.locator('.board tbody tr').count(), 5);
+    await page.click('.matrix td.cell >> nth=0');
+    await page.waitForSelector('section.replay');
+  });
+
+  await check('version comparison lists changed orders and opens one', async () => {
+    await open('#/compare');
+    assert.ok((await page.locator('.changed-wrap tbody tr').count()) > 0);
+    await page.click('.changed-wrap tbody tr >> nth=0');
+    await page.waitForSelector('section.replay');
+  });
+
+  await check('version Y source forks into the editor and loads as a custom bot', async () => {
+    await open('#/compare');
+    await page.click('text=Edit in developer');
+    await page.waitForSelector('section.developer');
+    assert.match(await page.locator('textarea.code >> nth=0').inputValue(), /taktik-edit/);
+    await page.click('text=Load bot');
+    await page.waitForSelector('.status-line.ok');
+  });
+
+  await check('developer: load a custom bot, duel it, compare it, rank it', async () => {
+    await open('#/developer');
+    await page.click('text=Reset template');
+    await page.click('text=Load bot');
+    await page.waitForFunction(() => /Loaded My Bot/.test(document.querySelector('.status-line').textContent));
+    assert.match(await text('.status-line'), /Loaded My Bot v1/);
+    await page.click('.loaded-list button:has-text("Duel")');
+    await page.waitForSelector('section.arena');
+    await page.click('button[title="Jump to the end"]');
+    assert.match(await text('.verdict'), /wins the duel|Draw/);
+    await page.evaluate(() => { location.hash = '#/leaderboard?custom=1&count=4'; });
+    await page.waitForFunction(() => document.querySelectorAll('.board tbody tr').length === 6);
+    await page.evaluate(() => { location.hash = '#/developer'; });
+    await page.waitForSelector('section.developer');
+    await page.click('.loaded-list button:has-text("Compare")');
+    await page.waitForSelector('section.compare');
+  });
+
+  await check('developer: a broken bot is refused with a reason', async () => {
+    await open('#/developer');
+    await page.fill('textarea.code >> nth=0', 'export default { id: "x", name: "X" };');
+    await page.click('text=Load bot');
+    await page.waitForSelector('.status-line.bad');
+    assert.match(await text('.status-line'), /bid must be a function/);
+    await page.fill('textarea.code >> nth=0', 'this is not javascript (');
+    await page.click('text=Load bot');
+    await page.waitForFunction(() => /Not loaded/.test(document.querySelector('.status-line').textContent));
+  });
+
+  await check('JSON export -> import -> replay keeps the hash', async () => {
+    await open('#/developer');
+    const json = await page.locator('textarea.code.json >> nth=0').inputValue();
+    const exported = JSON.parse(json);
+    await page.fill('textarea.code.json >> nth=1', json);
+    await page.click('text=Verify & import');
+    const checks = await page.locator('.check-list li').allInnerTexts();
+    assert.ok(checks.slice(0, 5).every((c) => c.startsWith('✓')), checks.join(' | '));
+    await page.click('.check-list button');
+    await page.waitForSelector('section.replay');
+    assert.equal(await text('#log-hash'), exported.logHash.slice(0, 12));
+    await open('#/developer');
+    const tampered = { ...exported, totals: { A: 0, B: 0 } };
+    await page.fill('textarea.code.json >> nth=1', JSON.stringify(tampered));
+    await page.click('text=Verify & import');
+    const bad = await page.locator('.check-list li.bad').count();
+    assert.ok(bad >= 1);
+  });
+
+  await check('replay export button downloads the log', async () => {
+    await open('#/replay?a=sprint%401&b=marge%401&seed=9');
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('text=Export JSON')]);
+    assert.match(download.suggestedFilename(), /^botarena-Sprint-vs-Marge-seed-9-[0-9a-f]{12}\.json$/);
+  });
+} finally {
+  await browser.close();
+  await server.close();
+}
+for (const name of passed) console.log(`ok   ${name}`);
+if (problems.length) {
+  console.error(problems.map((p) => `FAIL ${p}`).join('\n'));
+  process.exit(1);
+}
+console.log(`browser smoke: ${passed.length} checks passed, no console errors, no network requests`);

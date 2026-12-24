@@ -1,0 +1,6 @@
+[
+  { "name": "1-arena.jpg", "hash": "#/arena?a=taktik%402&b=marge%401&seed=20261224&step=41" },
+  { "name": "2-replay.jpg", "hash": "#/replay?a=taktik%402&b=marge%401&seed=20261224&step=17" },
+  { "name": "3-leaderboard.jpg", "hash": "#/leaderboard?base=league&count=8" },
+  { "name": "4-compare.jpg", "hash": "#/compare?x=taktik%401&y=taktik%402&opp=sprint%401,marge%401,zufall-fix%401&seeds=cmp-1,cmp-2,cmp-3" }
+]

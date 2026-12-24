@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BotArena · sealed-bid duel arena for autonomous bots</title>
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/arena"><span class="logo">◆</span> BotArena</a>
+  <nav aria-label="Screens">
+    <a href="#/arena" data-screen="arena">Arena</a>
+    <a href="#/replay" data-screen="replay">Replay</a>
+    <a href="#/leaderboard" data-screen="leaderboard">Leaderboard</a>
+    <a href="#/compare" data-screen="compare">Version compare</a>
+    <a href="#/developer" data-screen="developer">Developer</a>
+  </nav>
+  <span class="tagline">Sealed-bid delivery duels · deterministic · replayable</span>
+</header>
+<main id="view" aria-live="polite"></main>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
