@@ -1,8 +1,8 @@
-// JSON export and import of a full duel log. An import is checked four ways before it is replayed:
-// its shape, its SHA-256 against the hash it carries, its orders against its seed, and every round
-// re-decided by the engine's own rules from the bids it records; when both bots are known here the
-// whole duel is also re-run from the seed and must give the same hash.
-import { DUEL_LOG_FORMAT, ORDERS_PER_DUEL, START_CAPACITY, generateOrders, resolveOrder, runDuel, validateBid } from '../engine/duelEngine.js';
+// JSON export and import of a full duel log. An import is checked five ways before it is replayed:
+// its shape, its SHA-256 against the hash it carries, its orders against its seed, every round
+// re-decided by the engine's own rules from the bids it records (every shown field compared), and,
+// when both bots are known here, the whole duel re-run from the seed, which must give the same hash.
+import { DUEL_LOG_FORMAT, ORDERS_PER_DUEL, START_CAPACITY, generateOrders, orderCost, resolveOrder, runDuel, validateBid } from '../engine/duelEngine.js';
 import { canonicalJson, hashDuelLog, hashDuelLogFull } from '../engine/duelLogHash.js';
 
 /** The duel log as JSON text, with its full SHA-256 in logHash (the hash of everything else). */
@@ -30,14 +30,25 @@ export function importDuelLogJson(text, findBot = () => null) {
   if (data === null || typeof data !== 'object' || data.format !== DUEL_LOG_FORMAT) throw new Error(`not a BotArena duel log (format must be "${DUEL_LOG_FORMAT}")`);
   const { logHash, ...log } = data;
   const checks = [];
-  checks.push(shapeCheck(log));
+  let shape;
+  try {
+    shape = shapeCheck(log);
+  } catch (err) {
+    shape = { name: 'shape', ok: false, detail: `malformed: ${err.message}` };
+  }
+  checks.push(shape);
   if (!checks[0].ok) return { log: null, hash: null, checks };
   const fullHash = hashDuelLogFull(log);
-  checks.push({ name: 'hash', ok: logHash === undefined || logHash === fullHash, detail: logHash === undefined ? `no logHash carried; computed ${fullHash.slice(0, 12)}` : logHash === fullHash ? `SHA-256 ${fullHash.slice(0, 12)} matches` : `carried ${String(logHash).slice(0, 12)}, computed ${fullHash.slice(0, 12)}` });
+  checks.push({ name: 'hash', ok: logHash === undefined ? null : logHash === fullHash, detail: logHash === undefined ? `no logHash carried; computed ${fullHash.slice(0, 12)}` : logHash === fullHash ? `SHA-256 ${fullHash.slice(0, 12)} matches` : `carried ${String(logHash).slice(0, 12)}, computed ${fullHash.slice(0, 12)}` });
   const orders = generateOrders(log.seed);
   const ordersOk = canonicalJson(orders) === canonicalJson(log.orders);
   checks.push({ name: 'orders', ok: ordersOk, detail: ordersOk ? `30 orders match seed "${log.seed}"` : `orders differ from those seed "${log.seed}" generates` });
-  const rules = rulesCheck(log);
+  let rules;
+  try {
+    rules = rulesCheck(log);
+  } catch (err) {
+    rules = { name: 'rules', ok: false, detail: `log cannot be re-decided: ${err.message}` };
+  }
   checks.push(rules);
   const botA = findBot(log.bots.A);
   const botB = findBot(log.bots.B);
@@ -52,16 +63,24 @@ export function importDuelLogJson(text, findBot = () => null) {
   return { log, hash: fullHash.slice(0, 12), checks };
 }
 
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
 function shapeCheck(log) {
   const fail = (detail) => ({ name: 'shape', ok: false, detail });
   if (typeof log.seed !== 'string') return fail('seed missing');
   if (!log.bots || !log.bots.A || !log.bots.B) return fail('bots missing');
   if (!Array.isArray(log.orders) || log.orders.length !== ORDERS_PER_DUEL) return fail('needs exactly 30 orders');
+  if (!log.orders.every((o) => isObject(o) && Number.isInteger(o.size) && Number.isInteger(o.ceiling))) return fail('every order needs a whole size and ceiling');
+  if (!isObject(log.bots.A) || !isObject(log.bots.B)) return fail('bots must be objects');
+  if (!isObject(log.totals)) return fail('totals missing');
   if (!Array.isArray(log.legs) || log.legs.length !== 2) return fail('needs exactly 2 legs');
   for (const leg of log.legs) {
+    if (!isObject(leg)) return fail('every leg must be an object');
     if (!Array.isArray(leg.rounds) || leg.rounds.length !== ORDERS_PER_DUEL) return fail(`leg ${leg.leg} needs 30 rounds`);
     if (!Array.isArray(leg.seats) || leg.seats.length !== 2) return fail(`leg ${leg.leg} needs 2 seats`);
-    for (const round of leg.rounds) if (!Array.isArray(round.bids) || round.bids.length !== 2) return fail(`order ${round.order} needs 2 bids`);
+    for (const round of leg.rounds) {
+      if (!isObject(round) || !Array.isArray(round.bids) || round.bids.length !== 2 || !round.bids.every(isObject)) return fail('every round needs 2 bids');
+    }
   }
   if (log.legs[0].seats.join() !== 'A,B' || log.legs[1].seats.join() !== 'B,A') return fail('seats must be A,B then B,A');
   return { name: 'shape', ok: true, detail: '2 legs x 30 orders, seats swapped' };
@@ -83,8 +102,20 @@ function rulesCheck(log) {
       for (let seat = 0; seat < 2; seat += 1) {
         if (checked[seat].status !== round.bids[seat].status) return { name: 'rules', ok: false, detail: `leg ${leg.leg} order ${i + 1}: seat ${seat + 1}'s bid should be ${checked[seat].status}` };
       }
+      for (let seat = 0; seat < 2; seat += 1) {
+        const shown = round.bids[seat];
+        if (shown.seat !== seat + 1 || shown.side !== leg.seats[seat] || (checked[seat].status === 'bid' && shown.amount !== checked[seat].amount)) {
+          return { name: 'rules', ok: false, detail: `leg ${leg.leg} order ${i + 1}: seat ${seat + 1}'s recorded bid does not match` };
+        }
+      }
+      if (round.order !== order.order || round.size !== order.size || round.ceiling !== order.ceiling || round.cost !== orderCost(order)) {
+        return { name: 'rules', ok: false, detail: `leg ${leg.leg} order ${i + 1}: size, ceiling or cost differs from the order list` };
+      }
       const outcome = resolveOrder(order, checked[0], checked[1]);
-      if (outcome.winnerSeat !== round.winnerSeat || outcome.gain !== round.gain) return { name: 'rules', ok: false, detail: `leg ${leg.leg} order ${i + 1}: winner or gain contradicts the rules` };
+      const side = outcome.winnerSeat === null ? null : leg.seats[outcome.winnerSeat - 1];
+      if (outcome.winnerSeat !== round.winnerSeat || outcome.gain !== round.gain || outcome.price !== round.price || outcome.tie !== round.tie || side !== round.winnerSide) {
+        return { name: 'rules', ok: false, detail: `leg ${leg.leg} order ${i + 1}: winner, price or gain contradicts the rules` };
+      }
       if (outcome.winnerSeat !== null) {
         capacity[outcome.winnerSeat - 1] -= order.size;
         score[outcome.winnerSeat - 1] += outcome.gain;

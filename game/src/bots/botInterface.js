@@ -1,7 +1,8 @@
 // The bot interface. A bot is a plain object (or an ES module's default export) with an id, a name,
 // a version and one synchronous function, bid(view, memory), that returns a whole-number bid or null
 // to pass. The engine calls it once per order, per leg, and never shows it the other bot's bid.
-import { sha256Hex } from '../engine/duelLogHash.js';
+import { runDuel } from '../engine/duelEngine.js';
+import { hashDuelLogFull, sha256Hex } from '../engine/duelLogHash.js';
 
 /** The visible state a bot receives on every order, field by field (shown on the developer page). */
 export const BOT_VIEW_FIELDS = Object.freeze([
@@ -15,6 +16,7 @@ export const BOT_VIEW_FIELDS = Object.freeze([
   ['seat', '1 or 2 (seat 1 wins equal bids)'],
   ['leg', '1 or 2 (the orders replay with seats swapped)'],
   ['random()', 'seeded random in [0,1): same seed, same numbers'],
+  ['totalOrders, costPerUnit, startCapacity', '30, 3 and 24: the rules as numbers'],
 ]);
 
 export const BOT_INTERFACE_SIGNATURE = 'bid(view, memory) -> integer | null';
@@ -63,8 +65,23 @@ export async function loadBotModuleFromSource(source) {
     const exported = module.default ?? module.bot;
     if (!exported) throw new TypeError('the module has no default export');
     const base = defineBot(exported);
-    return defineBot({ ...base, id: `${base.id}.${sourceHash}`.slice(0, 40), custom: true, sourceHash, source });
+    const bot = defineBot({ ...base, id: `${base.id.slice(0, 31)}.${sourceHash}`, custom: true, sourceHash, source });
+    assertDeterministic(bot);
+    return bot;
   } finally {
     URL.revokeObjectURL(url);
+  }
+}
+
+/**
+ * Refuses a bot that breaks determinism: it plays the same two probe duels twice (its module stays
+ * loaded in between, so module-level state, Math.random or the clock show up as different logs).
+ */
+export function assertDeterministic(bot) {
+  const probe = defineBot({ id: 'probe', name: 'Probe', version: '1', bid: (v) => (v.capacity >= v.size && v.ceiling > v.cost ? v.cost + 1 + Math.floor(v.random() * (v.ceiling - v.cost)) : null) });
+  for (const seed of ['determinism-1', 'determinism-2']) {
+    const first = hashDuelLogFull(runDuel(bot, probe, seed));
+    const second = hashDuelLogFull(runDuel(bot, probe, seed));
+    if (first !== second) throw new Error(`not deterministic: the same seed (${seed}) gave two different duel logs. Use view.random() and memory, not Math.random, the clock or module-level state.`);
   }
 }

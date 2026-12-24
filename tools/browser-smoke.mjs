@@ -1,13 +1,13 @@
 // Browser smoke test: drives every screen of the app in headless Chromium and fails on any console
 // error, page error or request that leaves the local server. Needs Playwright, like the screenshot tool:
-//   node tools/browser-smoke.mjs            (PLAYWRIGHT_MODULE=/path/to/playwright to point at a copy)
+//   node tools/browser-smoke.mjs            (Playwright installed in this repository: npm i --no-save playwright)
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
 import { startStaticServer } from './static-server.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
 const server = await startStaticServer(join(root, 'game'));
 const browser = await chromium.launch();
 const problems = [];
@@ -125,6 +125,9 @@ try {
     await page.fill('textarea.code >> nth=0', 'this is not javascript (');
     await page.click('text=Load bot');
     await page.waitForFunction(() => /Not loaded/.test(document.querySelector('.status-line').textContent));
+    await page.fill('textarea.code >> nth=0', 'export default { id: "dice", name: "Dice", bid: (v) => v.cost + 1 + Math.floor(Math.random() * 4) };');
+    await page.click('text=Load bot');
+    await page.waitForFunction(() => /not deterministic/.test(document.querySelector('.status-line').textContent));
   });
 
   await check('JSON export -> import -> replay keeps the hash', async () => {

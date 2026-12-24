@@ -81,12 +81,12 @@ export default {
 
 ## Add a bot
 
-- **In the app:** open *Developer*, write the module in the editor and press **Load bot**. It joins every bot menu (arena, replay, leaderboard with "include custom bots", version comparison). The bot's id gets a short hash of its source, so two versions never collide. A *Y source* card on the comparison screen loads any built-in bot into the editor to fork it.
+- **In the app:** open *Developer*, write the module in the editor and press **Load bot**. It joins every bot menu (arena, replay, leaderboard with "include custom bots", version comparison). The bot's id gets a short hash of its source, so two versions never collide. Loading plays two probe duels twice and refuses a bot whose logs differ (module-level state, `Math.random`, the clock). A *Y source* card on the comparison screen loads any built-in bot into the editor to fork it.
 - **Permanently:** add it to [`game/src/bots/builtinBots.js`](game/src/bots/builtinBots.js) with `defineBot({ id, name, version, color, description, bid })` and list it in `BUILTIN_BOTS`. A new version of a bot keeps its `id` and raises `version` (like Taktik v1 and v2).
 
 ## Duel log JSON
 
-*Replay → Export JSON* or *Developer → Export* saves the full log (`format: "botarena/duel-log@1"`): seed, rules, both bots, the 30 orders, every raw and checked bid of both legs, winners, capacity and scores after each order, totals and `logHash`. *Import* checks the shape, the SHA-256, that the orders match the seed, re-decides all 60 orders from the recorded bids with the engine's rules, and — when both bots are loaded — re-runs the duel from the seed and requires the same hash. Then the log opens in the replay.
+*Replay → Export JSON* or *Developer → Export* saves the full log (`format: "botarena/duel-log@1"`): seed, rules, both bots, the 30 orders, every raw and checked bid of both legs, winners, capacity and scores after each order, totals and `logHash`. *Import* checks the shape, the SHA-256 (when the file carries `logHash`), that the orders match the seed, re-decides all 60 orders from the recorded bids with the engine's rules (every shown bid, price, tie, winner, capacity and score), and — when both bots are loaded — re-runs the duel from the seed and requires the same hash. Then the log opens in the replay.
 
 ## Tests
 

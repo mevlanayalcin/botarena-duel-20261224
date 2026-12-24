@@ -37,7 +37,22 @@ export function renderArenaScreen(root, app, params) {
     h('button.btn.primary', { onclick: () => start() }, 'Start duel'),
   );
   const stage = h('div.stage');
-  mount(root, h('section.screen.arena', {}, setup, stage));
+  // The controls are built once, so a click or an open menu is never lost to a playback tick.
+  const playButton = h('button.ctl.play', { title: 'Play / pause (space)', onclick: () => togglePlay() });
+  const stepCount = h('span.step-count');
+  const controls = h(
+    'div.controls',
+    {},
+    h('button.ctl', { title: 'Back to the start', onclick: () => { state.playing = false; go(0); } }, '⏮'),
+    h('button.ctl', { title: 'Step back (←)', onclick: () => { state.playing = false; go(state.step - 1); } }, '◀'),
+    playButton,
+    h('button.ctl', { title: 'Step forward (→)', onclick: () => { state.playing = false; go(state.step + 1); } }, '▶'),
+    h('button.ctl', { title: 'Jump to the end', onclick: () => { state.playing = false; go(steps.length); } }, '⏭'),
+    h('label.speed', {}, 'Speed', h('select', { onchange: (e) => { state.speed = e.target.value; schedule(); } }, SPEEDS.map(([s]) => h('option', { value: s, selected: s === state.speed }, `${s}x`)))),
+    stepCount,
+    h('button.btn', { onclick: () => app.navigate('replay', { a: state.a, b: state.b, seed: state.seed, step: Math.max(1, state.step) }) }, 'Open in replay'),
+  );
+  mount(root, h('section.screen.arena', {}, setup, stage, controls));
 
   function start() {
     state.seed = app.cleanSeed(seedInput.value);
@@ -70,18 +85,6 @@ export function renderArenaScreen(root, app, params) {
     const names = app.namesFor(log, state.a, state.b);
     const step = state.step > 0 ? steps[state.step - 1] : null;
     const done = state.step === steps.length;
-    const controls = h(
-      'div.controls',
-      {},
-      h('button.ctl', { title: 'Back to the start', onclick: () => { state.playing = false; go(0); } }, '⏮'),
-      h('button.ctl', { title: 'Step back (←)', onclick: () => { state.playing = false; go(state.step - 1); } }, '◀'),
-      h('button.ctl.play', { title: 'Play / pause (space)', onclick: togglePlay }, state.playing ? '⏸ Pause' : done ? '↻ Replay' : '▶ Play'),
-      h('button.ctl', { title: 'Step forward (→)', onclick: () => { state.playing = false; go(state.step + 1); } }, '▶'),
-      h('button.ctl', { title: 'Jump to the end', onclick: () => { state.playing = false; go(steps.length); } }, '⏭'),
-      h('label.speed', {}, 'Speed', h('select', { onchange: (e) => { state.speed = e.target.value; schedule(); } }, SPEEDS.map(([s]) => h('option', { value: s, selected: s === state.speed }, `${s}x`)))),
-      h('span.step-count', {}, `Step ${state.step} / ${steps.length}`),
-      h('button.btn', { onclick: () => app.navigate('replay', { a: state.a, b: state.b, seed: state.seed, step: Math.max(1, state.step) }) }, 'Open in replay'),
-    );
     const verdict = done
       ? h('div.verdict', { style: { '--bot': log.winner === 'draw' ? '#8a93a8' : names.colors[log.winner] } },
           log.winner === 'draw' ? `Draw ${log.totals.A} : ${log.totals.B}` : `${names[log.winner]} wins the duel ${log.totals[log.winner]} : ${log.totals[log.winner === 'A' ? 'B' : 'A']}`)
@@ -97,8 +100,9 @@ export function renderArenaScreen(root, app, params) {
         botPanel('B', log.bots.B, names.colors.B, step, log, names.B),
       ),
       orderTimeline(steps, state.step, names.colors, (s) => { state.playing = false; go(s); }),
-      controls,
     );
+    playButton.textContent = state.playing ? '⏸ Pause' : done ? '↻ Replay' : '▶ Play';
+    stepCount.textContent = `Step ${state.step} / ${steps.length}`;
   }
 
   function togglePlay() {
@@ -110,6 +114,7 @@ export function renderArenaScreen(root, app, params) {
 
   const onKey = (e) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+    if (e.key === ' ' && e.target instanceof HTMLButtonElement) return;
     if (e.key === ' ') { e.preventDefault(); togglePlay(); }
     if (e.key === 'ArrowRight') { state.playing = false; go(state.step + 1); }
     if (e.key === 'ArrowLeft') { state.playing = false; go(state.step - 1); }

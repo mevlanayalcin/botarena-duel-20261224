@@ -155,3 +155,52 @@ test('app: duel cache, verify, seeds and routes', () => {
   assert.equal(parseRoute('').screen, 'arena');
   assert.equal(parseRoute('#/__proto__').screen, 'arena');
 });
+
+test('import never throws on malformed rounds, bids, legs or orders: it reports a failed check', () => {
+  const base = JSON.parse(exportDuelLogJson(runDuel(SPRINT, MARGE, 'm')));
+  const edits = [
+    (l) => { l.legs[0].rounds[0].bids = [null, null]; },
+    (l) => { l.orders = l.orders.map(() => null); },
+    (l) => { l.legs[1] = null; },
+    (l) => { l.legs[0].rounds[5] = null; },
+    (l) => { l.bots.A = 'x'; },
+    (l) => { delete l.totals; },
+    (l) => { l.legs[0].rounds[2].bids[0].raw = { evil: true }; },
+  ];
+  for (const edit of edits) {
+    const copy = structuredClone(base);
+    edit(copy);
+    const result = importDuelLogJson(JSON.stringify(copy), findBuiltin);
+    assert.ok(result.checks.some((c) => c.ok === false), JSON.stringify(result.checks));
+  }
+});
+
+test('import compares every shown field: price, tie, winner side, amounts and order facts', () => {
+  const base = JSON.parse(exportDuelLogJson(runDuel(TAKTIK_V2, MARGE, 'fields')));
+  delete base.logHash;
+  const won = base.legs[0].rounds.findIndex((r) => r.winnerSeat !== null);
+  for (const edit of [
+    (r) => { r.price += 1; },
+    (r) => { r.tie = !r.tie; },
+    (r) => { r.winnerSide = r.winnerSide === 'A' ? 'B' : 'A'; },
+    (r) => { r.bids[r.winnerSeat - 1].amount += 1; },
+    (r) => { r.cost += 1; },
+  ]) {
+    const copy = structuredClone(base);
+    edit(copy.legs[0].rounds[won]);
+    const checks = importDuelLogJson(JSON.stringify(copy), () => null).checks;
+    assert.equal(checks.find((c) => c.name === 'rules').ok, false);
+  }
+  assert.equal(importDuelLogJson(JSON.stringify(base), () => null).checks.find((c) => c.name === 'hash').ok, null, 'no carried hash is not a pass');
+});
+
+test('custom bots must be deterministic', async () => {
+  const { assertDeterministic, defineBot } = await import('../game/src/bots/botInterface.js');
+  assert.doesNotThrow(() => assertDeterministic(TAKTIK_V2));
+  assert.doesNotThrow(() => assertDeterministic(ZUFALL_FIX));
+  let counter = 0;
+  const leaky = defineBot({ id: 'leaky', name: 'Leaky', version: '1', bid: (v) => { counter += 1; return v.cost + 1 + (counter % 7); } });
+  assert.throws(() => assertDeterministic(leaky), /not deterministic/);
+  const dice = defineBot({ id: 'dice', name: 'Dice', version: '1', bid: (v) => v.cost + 1 + Math.floor(Math.random() * 3) });
+  assert.throws(() => assertDeterministic(dice), /not deterministic/);
+});

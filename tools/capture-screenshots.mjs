@@ -3,15 +3,15 @@
 // the app's own code. Fails on any console error or page error, or an image over the 256 KiB cap.
 //
 // Needs Playwright (a dev tool only, never shipped in game/):
-//   npm i -g playwright && npx playwright install chromium
-//   node tools/capture-screenshots.mjs            (PLAYWRIGHT_MODULE=/path/to/playwright to point at a copy)
+//   npm i --no-save playwright && npx playwright install chromium
+//   node tools/capture-screenshots.mjs            (Playwright installed in this repository: npm i --no-save playwright)
 import { readFileSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
 import { startStaticServer } from './static-server.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
 const shots = JSON.parse(readFileSync(join(root, 'shots.json'), 'utf8'));
 const MAX_BYTES = 262144;
 
