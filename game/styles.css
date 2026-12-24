@@ -59,6 +59,7 @@ h3 { margin: 6px 0 8px; font-size: 16px; color: var(--muted); text-transform: up
 .chip-value.hash { color: #7dd3fc; }
 .rule-chip, .verify-chip { margin-left: auto; font-size: 14px; color: var(--muted); max-width: 300px; text-align: right; }
 .verify-chip { color: var(--good); font-weight: 700; font-size: 17px; border: 1px solid #1f5f4f; border-radius: 10px; padding: 10px 14px; background: #0f2a24; text-align: left; }
+.verify-chip.partial { color: var(--accent); border-color: #6b5a22; background: #2a2410; }
 .verify-chip.bad { color: var(--bad); border-color: #6b2234; background: #2a0f17; }
 
 /* arena */
@@ -217,3 +218,6 @@ textarea.code.json { min-height: 150px; font-size: 12px; }
 .src-head code { color: #7dd3fc; font-size: 13px; }
 .src-head .btn { margin-left: auto; }
 .src { margin: 6px 0 0; font: 12px/1.4 var(--mono); color: #c4cad6; max-height: 150px; overflow: hidden; white-space: pre; }
+
+.boot { max-width: 640px; margin: 80px auto; text-align: center; color: var(--muted); font-size: 18px; }
+.boot code { color: var(--accent); }

@@ -20,14 +20,15 @@ export function renderReplayScreen(root, app, params) {
   const names = imported ? app.namesForImported(log) : app.namesFor(log, state.a, state.b);
   const verified = imported ? imported.checks : app.verify(duel);
 
-  const seedInput = h('input.seed-input', { value: state.seed, 'aria-label': 'Seed', maxLength: 64 });
+  const form = { a: state.a, b: state.b };
+  const seedInput = h('input.seed-input', { value: log.seed, 'aria-label': 'Seed', maxLength: 64 });
   const openForm = h(
     'form.setup-bar',
-    { onsubmit: (e) => { e.preventDefault(); app.navigate('replay', { a: state.a, b: state.b, seed: app.cleanSeed(seedInput.value), step: 1 }); } },
+    { onsubmit: (e) => { e.preventDefault(); app.navigate('replay', { a: form.a, b: form.b, seed: app.cleanSeed(seedInput.value), step: 1 }); } },
     h('span.form-title', {}, 'Open duel'),
-    botSelect(app.botOptions(), state.a, (v) => { state.a = v; }, 'Bot A'),
+    botSelect(app.botOptions(), state.a, (v) => { form.a = v; }, 'Bot A'),
     h('span.vs', {}, 'vs'),
-    botSelect(app.botOptions(), state.b, (v) => { state.b = v; }, 'Bot B'),
+    botSelect(app.botOptions(), state.b, (v) => { form.b = v; }, 'Bot B'),
     h('label.seed-label', {}, 'Seed', seedInput),
     h('button.btn.primary', { type: 'submit' }, 'Open replay'),
     h('span.spacer'),
@@ -35,7 +36,17 @@ export function renderReplayScreen(root, app, params) {
     h('button.btn', { type: 'button', onclick: () => app.pickAndImport() }, '⤒ Import JSON'),
   );
   const stage = h('div.stage');
-  mount(root, h('section.screen.replay', {}, openForm, stage));
+  // The scrubber is built once, so dragging the slider is never cut off by a redraw.
+  const slider = h('input', { type: 'range', min: 1, max: steps.length, value: state.step, 'aria-label': 'Step', oninput: (e) => go(Number(e.target.value)) });
+  const stepCount = h('span.step-count');
+  const timelineSlot = h('div');
+  const scrubber = h('div.scrubber', {},
+    h('button.ctl', { onclick: () => go(state.step - 1), title: 'Previous order (←)' }, '◀'),
+    slider,
+    h('button.ctl', { onclick: () => go(state.step + 1), title: 'Next order (→)' }, '▶'),
+    stepCount,
+    h('button.btn', { onclick: () => app.navigate('arena', { a: state.a, b: state.b, seed: log.seed, step: state.step }), disabled: Boolean(imported) }, 'Watch in arena'));
+  mount(root, h('section.screen.replay', {}, openForm, stage, scrubber, timelineSlot));
 
   function go(step) {
     state.step = Math.max(1, Math.min(steps.length, step));
@@ -45,9 +56,11 @@ export function renderReplayScreen(root, app, params) {
 
   function draw() {
     const step = steps[state.step - 1];
-    const allOk = verified.every((c) => c.ok !== false);
-    const badge = h(`div.verify-chip${allOk ? '' : '.bad'}`, { title: verified.map((c) => `${c.name}: ${c.detail}`).join('\n') },
-      allOk ? '✓ re-run from seed: identical log' : '✗ log does not reproduce');
+    const failed = verified.some((c) => c.ok === false);
+    const rerun = verified.find((c) => c.name === 'replay')?.ok === true;
+    const tone = failed ? '.bad' : rerun ? '' : '.partial';
+    const badge = h(`div.verify-chip${tone}`, { title: verified.map((c) => `${c.name}: ${c.detail}`).join('\n') },
+      failed ? '✗ log fails its checks' : rerun ? '✓ re-run from seed: identical log' : '✓ rules re-checked · not re-run (bot not loaded)');
     const legRounds = log.legs[step.leg - 1];
     const table = h(
       'div.leg-table-wrap',
@@ -77,14 +90,10 @@ export function renderReplayScreen(root, app, params) {
       h('div.replay-grid', {},
         h('div.replay-main', {}, orderCard(step, log, names), h('div.side-boxes', {}, sideBox('A'), sideBox('B')), scoreChart(steps, state.step, names.colors, 640, 90)),
         table),
-      h('div.scrubber', {},
-        h('button.ctl', { onclick: () => go(state.step - 1), title: 'Previous order (←)' }, '◀'),
-        h('input', { type: 'range', min: 1, max: steps.length, value: state.step, 'aria-label': 'Step', oninput: (e) => go(Number(e.target.value)) }),
-        h('button.ctl', { onclick: () => go(state.step + 1), title: 'Next order (→)' }, '▶'),
-        h('span.step-count', {}, `Step ${state.step} / ${steps.length} · Leg ${step.leg} order ${step.round.order}`),
-        h('button.btn', { onclick: () => app.navigate('arena', { a: state.a, b: state.b, seed: log.seed, step: state.step }), disabled: Boolean(imported) }, 'Watch in arena')),
-      orderTimeline(steps, state.step, names.colors, go),
     );
+    mount(timelineSlot, orderTimeline(steps, state.step, names.colors, go));
+    if (Number(slider.value) !== state.step) slider.value = String(state.step);
+    stepCount.textContent = `Step ${state.step} / ${steps.length} · Leg ${step.leg} order ${step.round.order}`;
     const now = table.querySelector('tr.now');
     if (now) table.scrollTop = Math.max(0, now.offsetTop - table.clientHeight / 2 + now.offsetHeight / 2);
   }

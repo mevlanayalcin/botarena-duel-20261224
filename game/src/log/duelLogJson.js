@@ -80,6 +80,7 @@ function shapeCheck(log) {
     if (!Array.isArray(leg.seats) || leg.seats.length !== 2) return fail(`leg ${leg.leg} needs 2 seats`);
     for (const round of leg.rounds) {
       if (!isObject(round) || !Array.isArray(round.bids) || round.bids.length !== 2 || !round.bids.every(isObject)) return fail('every round needs 2 bids');
+      if (!Array.isArray(round.capacity) || round.capacity.length !== 2 || !Array.isArray(round.score) || round.score.length !== 2) return fail('every round needs capacity and score for both seats');
     }
   }
   if (log.legs[0].seats.join() !== 'A,B' || log.legs[1].seats.join() !== 'B,A') return fail('seats must be A,B then B,A');

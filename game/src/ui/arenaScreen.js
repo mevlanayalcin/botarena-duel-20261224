@@ -61,6 +61,7 @@ export function renderArenaScreen(root, app, params) {
     steps = duelTimeline(duel.log);
     state.step = 0;
     state.playing = true;
+    app.replaceParams({ a: state.a, b: state.b, seed: state.seed });
     schedule();
     draw();
   }

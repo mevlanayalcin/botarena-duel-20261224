@@ -21,6 +21,7 @@ export function renderDeveloperScreen(root, app) {
       const bot = await app.loadCustomBot(editor.value);
       loadStatus.textContent = `Loaded ${bot.name} v${bot.version} as ${app.keyOf(bot)}.`;
       loadStatus.className = 'status-line ok';
+      drawExportMenus();
     } catch (err) {
       loadStatus.textContent = `Not loaded: ${err.message}`;
       loadStatus.className = 'status-line bad';
@@ -31,6 +32,11 @@ export function renderDeveloperScreen(root, app) {
   // Export: any duel by bots and seed.
   const ex = { a: app.defaults.a, b: app.defaults.b };
   const exSeed = h('input.seed-input', { value: app.defaults.seed, 'aria-label': 'Seed to export' });
+  const exportMenus = h('div.row');
+  const drawExportMenus = () => mount(exportMenus,
+    botSelect(app.botOptions(), ex.a, (v) => { ex.a = v; fillExport(); }, 'Export bot A'),
+    botSelect(app.botOptions(), ex.b, (v) => { ex.b = v; fillExport(); }, 'Export bot B'));
+  drawExportMenus();
   const exOut = h('textarea.code.json', { readOnly: true, spellcheck: false, 'aria-label': 'Exported duel log' });
   const fillExport = () => {
     const { log } = app.duel(ex.a, ex.b, app.cleanSeed(exSeed.value));
@@ -71,7 +77,7 @@ export function renderDeveloperScreen(root, app) {
         loaded),
       h('div.dev-col', {},
         h('h3', {}, 'Export a duel log (JSON)'),
-        h('div.row', {}, botSelect(app.botOptions(), ex.a, (v) => { ex.a = v; fillExport(); }, 'Export bot A'), botSelect(app.botOptions(), ex.b, (v) => { ex.b = v; fillExport(); }, 'Export bot B')),
+        exportMenus,
         h('div.row', {}, exSeed, h('button.btn', { onclick: fillExport }, 'Refresh'), h('button.btn.primary', { onclick: () => { const log = fillExport(); downloadText(duelLogFileName(log), exOut.value); } }, '⤓ Download')),
         exOut,
         h('h3', {}, 'Import a duel log'),

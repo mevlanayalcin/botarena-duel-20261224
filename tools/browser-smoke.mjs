@@ -11,6 +11,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const server = await startStaticServer(join(root, 'game'));
 const browser = await chromium.launch();
 const problems = [];
+let fileMode = false;
 const passed = [];
 const check = async (name, fn) => {
   try {
@@ -23,9 +24,9 @@ const check = async (name, fn) => {
 
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  page.on('console', (msg) => msg.type() === 'error' && problems.push(`console: ${msg.text()}`));
+  page.on('console', (msg) => msg.type() === 'error' && !fileMode && problems.push(`console: ${msg.text()}`));
   page.on('pageerror', (err) => problems.push(`pageerror: ${err.message}`));
-  page.on('request', (req) => { const u = req.url(); if (!u.startsWith(server.origin) && !u.startsWith('blob:') && !u.startsWith('data:')) problems.push(`network: ${u}`); });
+  page.on('request', (req) => { const u = req.url(); if (!u.startsWith(server.origin) && !u.startsWith('blob:') && !u.startsWith('data:') && !(fileMode && u.startsWith('file:'))) problems.push(`network: ${u}`); });
   // Each check starts from a fresh page load (the app keeps loaded bots in memory only).
   const open = async (hash) => {
     await page.goto('about:blank');
@@ -149,11 +150,43 @@ try {
     assert.ok(bad >= 1);
   });
 
+  await check('replay slider can be dragged across many orders', async () => {
+    await open('#/replay?a=taktik%402&b=marge%401&seed=20261224&step=1');
+    const box = await page.locator('.scrubber input[type=range]').boundingBox();
+    await page.mouse.move(box.x + 4, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2, { steps: 12 });
+    await page.mouse.move(box.x + box.width * 0.9, box.y + box.height / 2, { steps: 12 });
+    await page.mouse.up();
+    const step = Number(/Step (\d+)/.exec(await text('.scrubber .step-count'))[1]);
+    assert.ok(step >= 45, `dragged to step ${step}`);
+  });
+
+  await check('an imported log whose bot is not loaded says it was not re-run', async () => {
+    await open('#/developer');
+    await page.click('text=Reset template');
+    await page.click('text=Load bot');
+    await page.waitForFunction(() => /Loaded My Bot/.test(document.querySelector('.status-line').textContent));
+    const json = await page.evaluate(() => window.botArena.duel(window.botArena.customBots()[0] && `${window.botArena.customBots()[0].id}@1`, 'sprint@1', '5').log);
+    await open('#/developer');
+    await page.fill('textarea.code.json >> nth=1', JSON.stringify(json));
+    await page.click('text=Verify & import');
+    await page.click('.check-list button');
+    await page.waitForSelector('section.replay');
+    assert.match(await text('.verify-chip'), /not re-run/);
+  });
+
   await check('replay export button downloads the log', async () => {
     await open('#/replay?a=sprint%401&b=marge%401&seed=9');
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('text=Export JSON')]);
     assert.match(download.suggestedFilename(), /^botarena-Sprint-vs-Marge-seed-9-[0-9a-f]{12}\.json$/);
   });
+  await check('opened from file:// the page explains how to serve it', async () => {
+    fileMode = true; // Chrome itself logs the blocked module here; that error is the point of this check.
+    await page.goto(`file://${join(root, 'game', 'index.html')}`);
+    assert.match(await text('.boot'), /node serve\.ts/);
+  });
+
 } finally {
   await browser.close();
   await server.close();
