@@ -72,7 +72,7 @@ export function createApp() {
     },
     importLog(text) {
       const result = importDuelLogJson(text, findBot);
-      if (result.log) app.imported = result;
+      if (result.log && result.checks.every((c) => c.ok !== false)) app.imported = result;
       return result;
     },
     pickAndImport() {
@@ -84,7 +84,7 @@ export function createApp() {
         if (!file) return;
         try {
           const result = app.importLog(await file.text());
-          if (result.log) app.navigate('replay', { source: 'import', step: 1 });
+          if (result.log && result.checks.every((c) => c.ok !== false)) app.navigate('replay', { source: 'import', step: 1 });
           else app.toast(`Import refused: ${result.checks.map((c) => c.detail).join('; ')}`);
         } catch (err) {
           app.toast(`Import refused: ${err.message}`);
@@ -107,6 +107,11 @@ export function createApp() {
     replaceParams(params) {
       const { screen } = parseRoute(location.hash);
       history.replaceState(null, '', routeHash(screen, params));
+    },
+    /** Says so when a link names a bot that is not loaded (a custom bot after a reload), instead of switching silently. */
+    warnUnknownBots(params) {
+      const missing = ['a', 'b'].map((k) => params[k]).filter((key) => key && !registry.has(key));
+      if (missing.length) app.toast(`Not loaded here: ${missing.join(', ')}. Showing the default bots instead; load custom bots on the Developer page.`);
     },
     toast(message) {
       const el = document.getElementById('toast');

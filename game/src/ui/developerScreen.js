@@ -53,7 +53,7 @@ export function renderDeveloperScreen(root, app) {
     try {
       const result = app.importLog(imIn.value);
       mount(imChecks, result.checks.map((c) => h(`li.${c.ok === true ? 'ok' : c.ok === false ? 'bad' : 'muted'}`, {}, `${c.ok === true ? '✓' : c.ok === false ? '✗' : '•'} ${c.name}: ${c.detail}`)),
-        result.log ? h('li', {}, h('button.btn.primary.small', { onclick: () => app.navigate('replay', { source: 'import', step: 1 }) }, `Open in replay (hash ${result.hash})`)) : null);
+        result.log && result.checks.every((c) => c.ok !== false) ? h('li', {}, h('button.btn.primary.small', { onclick: () => app.navigate('replay', { source: 'import', step: 1 }) }, `Open in replay (hash ${result.hash})`)) : null);
     } catch (err) {
       mount(imChecks, h('li.bad', {}, `✗ ${err.message}`));
     }
@@ -65,7 +65,7 @@ export function renderDeveloperScreen(root, app) {
         h('h3', {}, 'Bot interface'),
         h('pre.sig', {}, `export default {\n  id, name, version,\n  ${BOT_INTERFACE_SIGNATURE}\n}`),
         h('table.fields', {}, h('tbody', {}, BOT_VIEW_FIELDS.map(([k, v]) => h('tr', {}, h('td', {}, h('code', {}, `view.${k}`)), h('td', {}, v))))),
-        h('p.note', {}, 'Return a whole number to bid, or null to pass. An invalid bid (not above cost, above the ceiling, too little capacity, not a whole number, a throw) counts as no bid. memory is your own object for one leg. Use only view.random() for chance, so the same seed gives the same log.'),
+        h('p.note', {}, 'Bids run synchronously in the page: a bot that never returns freezes the tab, so keep bid() short. Return a whole number to bid, or null to pass. An invalid bid (not above cost, above the ceiling, too little capacity, not a whole number, a throw) counts as no bid. memory is your own object for one leg. Use only view.random() for chance, so the same seed gives the same log.'),
         h('h3', {}, 'Rules'),
         h('ul.rules', {}, RULES_SUMMARY.map((r) => h('li', {}, r)))),
       h('div.dev-col', {},

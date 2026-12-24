@@ -160,6 +160,18 @@ try {
     await page.mouse.up();
     const step = Number(/Step (\d+)/.exec(await text('.scrubber .step-count'))[1]);
     assert.ok(step >= 45, `dragged to step ${step}`);
+    await page.keyboard.press('ArrowLeft');
+    assert.match(await text('.scrubber .step-count'), new RegExp(`^Step ${step - 1} /`), 'one key, one order');
+  });
+
+  await check('a leaderboard cell opens the very duel the league played', async () => {
+    await open('#/leaderboard?base=league&count=4');
+    await page.click('.matrix tbody tr:last-child td.cell >> nth=0');
+    await page.waitForSelector('section.replay');
+    const params = new URLSearchParams(page.url().split('?')[1]);
+    const order = ['sprint@1', 'marge@1', 'taktik@1', 'taktik@2', 'zufall-fix@1'];
+    assert.ok(order.indexOf(params.get('a')) < order.indexOf(params.get('b')), `${params.get('a')} before ${params.get('b')}`);
+    assert.match(await text('.verify-chip'), /identical log/);
   });
 
   await check('an imported log whose bot is not loaded says it was not re-run', async () => {

@@ -29,6 +29,11 @@ export function renderLeaderboardScreen(root, app, params) {
       h('td.pts', {}, row.points), h('td', {}, fixed1(row.averageScore)), h('td.muted', {}, fixed1(row.averageAgainst))),
   );
   const keys = table.rows.map((r) => r.key);
+  // Opens the duel exactly as the league played it (A and B in the order the round-robin paired them).
+  const openPairing = (rowKey, colKey) => {
+    const duel = table.duels.find((d) => (d.a === rowKey && d.b === colKey) || (d.a === colKey && d.b === rowKey));
+    app.navigate('replay', { a: duel.a, b: duel.b, seed: duel.seed, step: 1 });
+  };
   const matrix = h('table.matrix', {},
     h('thead', {}, h('tr', {}, h('th', {}, 'pts vs →'), keys.map((k) => h('th', { style: { color: app.colorOf(k) } }, app.shortLabelOf(k))))),
     h('tbody', {}, keys.map((rowKey) => h('tr', {},
@@ -38,7 +43,7 @@ export function renderLeaderboardScreen(root, app, params) {
         const pts = table.matrix[rowKey][colKey] ?? 0;
         const max = count * POINTS_PER_WIN;
         const tone = pts / max > 0.6 ? '.good' : pts / max < 0.4 ? '.bad' : '';
-        return h(`td.cell${tone}`, { title: `${app.labelOf(rowKey)} vs ${app.labelOf(colKey)}: ${pts} of ${max} points. Click for the replay of seed ${seeds[0]}.`, onclick: () => app.navigate('replay', { a: rowKey, b: colKey, seed: seeds[0], step: 1 }) }, pts);
+        return h(`td.cell${tone}`, { title: `${app.labelOf(rowKey)} vs ${app.labelOf(colKey)}: ${pts} of ${max} points. Click for the replay of seed ${seeds[0]}.`, onclick: () => openPairing(rowKey, colKey) }, pts);
       })))),
   );
 
@@ -53,7 +58,7 @@ export function renderLeaderboardScreen(root, app, params) {
         h('button.btn.primary', { onclick: rerun }, 'Run league'),
         h('span.spacer'),
         h('span.league-hash', {}, `${table.duels.length} duels · hash ${leagueHash}`)),
-      h('p.note', {}, `Every pair duels on ${count} seeds (${seeds[0]} … ${seeds[seeds.length - 1]}); each duel plays both seat orders (leg 1: A in seat 1, leg 2: seats swapped). ${POINTS_PER_WIN} points per win, ${POINTS_PER_DRAW} per draw; ties in the table break on average score.`),
+      h('p.note', {}, `Every pair duels on ${count} seeds (${seeds[0]} … ${seeds[seeds.length - 1]}); each duel plays both seat orders (leg 1: A in seat 1, leg 2: seats swapped), so B vs A would only repeat it with the legs swapped. ${POINTS_PER_WIN} points per win, ${POINTS_PER_DRAW} per draw; ties in the table break on average score.`),
       h('div.board-grid', {},
         h('div', {}, h('table.board', {},
           h('thead', {}, h('tr', {}, ['#', 'Bot', 'P', 'W', 'D', 'L', 'Pts', 'Avg score', 'Avg conceded'].map((t) => h('th', {}, t)))),

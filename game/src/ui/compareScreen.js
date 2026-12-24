@@ -17,6 +17,7 @@ export function renderCompareScreen(root, app, params) {
   const seedsInput = h('input.seed-input.wide', { value: state.seeds.join(', '), 'aria-label': 'Seeds' });
   const run = () => app.navigate('compare', { x: state.x, y: state.y, opp: state.opp.join(','), seeds: seedsInput.value.split(',').map((s) => s.trim()).filter(Boolean).join(',') });
   const opts = app.botOptions();
+  const openOrder = (botKey, c) => app.navigate('replay', { a: botKey, b: c.opponent, seed: c.seed, step: (c.leg - 1) * 30 + c.order });
 
   const card = (label, key, t, other) => h('div.cmp-card', { style: { '--bot': app.colorOf(key) } },
     h('span.cmp-tag', {}, label), h('b.cmp-name', {}, app.labelOf(key)),
@@ -30,9 +31,9 @@ export function renderCompareScreen(root, app, params) {
     h(`td.res.${d.y.result}`, {}, `${d.y.result} ${d.y.total}:${d.y.against}`),
     h(`td.${d.delta > 0 ? 'up' : d.delta < 0 ? 'down' : 'same'}`, {}, signed(d.delta)),
     h('td.muted.mono', {}, `${d.x.hash.slice(0, 4)}/${d.y.hash.slice(0, 4)}`)));
-  const changedRows = result.changedOrders.slice(0, 200).map((c) => h('tr', { title: 'Open version Y\'s duel at this order', onclick: () => app.navigate('replay', { a: state.y, b: c.opponent, seed: c.seed, step: (c.leg - 1) * 30 + c.order }) },
+  const changedRows = result.changedOrders.map((c) => h('tr', { title: 'Open version Y\'s duel at this order (X: the X cell)', onclick: () => openOrder(state.y, c) },
     h('td', {}, app.shortLabelOf(c.opponent)), h('td.mono', {}, c.seed), h('td', {}, `L${c.leg} #${c.order}`), h('td.muted', {}, `${c.size}u ≤${c.ceiling}`),
-    h(`td.oc.${c.x.outcome}`, {}, `${c.x.bid} vs ${c.x.rivalBid} → ${c.x.outcome}`),
+    h(`td.oc.${c.x.outcome}`, { title: 'Open version X\'s duel at this order', onclick: (e) => { e.stopPropagation(); openOrder(state.x, c); } }, `${c.x.bid} vs ${c.x.rivalBid} → ${c.x.outcome}`),
     h(`td.oc.${c.y.outcome}`, {}, `${c.y.bid} vs ${c.y.rivalBid} → ${c.y.outcome}`),
     h(`td.${c.swing > 0 ? 'up' : c.swing < 0 ? 'down' : 'same'}`, {}, signed(c.swing))));
 
@@ -57,7 +58,7 @@ export function renderCompareScreen(root, app, params) {
         sourceCard(app, state.y)),
       h('div.cmp-col', {}, h('h3', {}, `Orders where the result changed (${result.changedOrders.length})`),
         h('div.changed-wrap', {}, h('table.cmp-table', {}, h('thead', {}, h('tr', {}, ['Opp', 'Seed', 'Order', 'Task', 'X: bid vs rival', 'Y: bid vs rival', 'Δ'].map((t) => h('th', {}, t)))), h('tbody', {}, changedRows))),
-        result.changedOrders.length > 200 ? h('p.note', {}, `First 200 of ${result.changedOrders.length} shown.`) : null)),
+        h('p.note', {}, 'Click a row for version Y\'s duel at that order, or the X cell for version X\'s.'))),
   ));
   return () => {};
 }

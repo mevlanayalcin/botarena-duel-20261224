@@ -13,6 +13,7 @@ const SPEEDS = [
 
 /** Draws the arena into `root`; returns a cleanup function that stops playback. */
 export function renderArenaScreen(root, app, params) {
+  app.warnUnknownBots(params);
   const state = {
     a: app.hasBot(params.a) ? params.a : app.defaults.a,
     b: app.hasBot(params.b) ? params.b : app.defaults.b,

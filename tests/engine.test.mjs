@@ -147,12 +147,17 @@ test('the same seed and bots give the same hash; another seed or bot gives anoth
   assert.notEqual(h1, hashDuelLog(runDuel(MARGE, TAKTIK_V2, '20261224')));
 });
 
-test('swapping the sides of a duel mirrors its totals', () => {
-  for (const seed of SEEDS.slice(0, 10)) {
-    const ab = runDuel(SPRINT, TAKTIK_V1, seed);
-    const ba = runDuel(TAKTIK_V1, SPRINT, seed);
-    assert.equal(ab.totals.A, ba.totals.B);
-    assert.equal(ab.totals.B, ba.totals.A);
+test('duel(B, A) is exactly duel(A, B) with its legs swapped, for every bot including seeded-random ones', () => {
+  const strip = (leg) => leg.rounds.map((r) => [r.winnerSeat, r.gain, r.capacity, r.score, r.bids.map((b) => [b.raw, b.status, b.amount])]);
+  for (const a of BUILTIN_BOTS) for (const b of BUILTIN_BOTS) {
+    for (const seed of SEEDS.slice(0, 6)) {
+      const ab = runDuel(a, b, seed);
+      const ba = runDuel(b, a, seed);
+      assert.deepEqual(strip(ba.legs[0]), strip(ab.legs[1]), `${botKey(a)} vs ${botKey(b)} ${seed}`);
+      assert.deepEqual(strip(ba.legs[1]), strip(ab.legs[0]));
+      assert.equal(ab.totals.A, ba.totals.B);
+      assert.equal(ab.totals.B, ba.totals.A);
+    }
   }
 });
 

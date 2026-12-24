@@ -8,6 +8,7 @@ import { orderCard, orderTimeline, scoreChart, seedHashBand } from './duelView.j
 /** Draws the replay into `root`. params: a, b, seed, step (1-60), or source=import for the last imported log. */
 export function renderReplayScreen(root, app, params) {
   const imported = params.source === 'import' && app.imported ? app.imported : null;
+  if (!imported) app.warnUnknownBots(params);
   const state = {
     a: app.hasBot(params.a) ? params.a : app.defaults.a,
     b: app.hasBot(params.b) ? params.b : app.defaults.b,
@@ -99,7 +100,7 @@ export function renderReplayScreen(root, app, params) {
   }
 
   const onKey = (e) => {
-    if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
     if (e.key === 'ArrowRight') go(state.step + 1);
     if (e.key === 'ArrowLeft') go(state.step - 1);
   };

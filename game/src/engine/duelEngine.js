@@ -127,7 +127,9 @@ function playLeg(sides, seats, orders, seedText, legNumber) {
   const capacity = [START_CAPACITY, START_CAPACITY];
   const score = [0, 0];
   const memory = [{}, {}];
-  const random = seats.map((side, i) => createSeededRandom(`bot:${seedText}:${legNumber}:${i + 1}:${sides[side].id}`));
+  // A bot's random stream depends on the seed, its seat and its id, not on the leg: so duel(B, A) is
+  // exactly duel(A, B) with its legs swapped, for seeded-random bots too.
+  const random = seats.map((side, i) => createSeededRandom(`bot:${seedText}:${i + 1}:${sides[side].id}`));
   const rounds = [];
   for (const order of orders) {
     const checked = seats.map((side, i) => {
