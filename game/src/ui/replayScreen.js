@@ -9,12 +9,15 @@ import { orderCard, orderTimeline, scoreChart, seedHashBand } from './duelView.j
 export function renderReplayScreen(root, app, params) {
   const imported = params.source === 'import' && app.imported ? app.imported : null;
   if (!imported) app.warnUnknownBots(params);
+  if (params.source === 'import' && !imported) app.toast('No imported log in this tab (imports are kept in memory only): showing the last duel instead.');
+  const picked = app.pickDuel(params);
   const state = {
-    a: app.hasBot(params.a) ? params.a : app.defaults.a,
-    b: app.hasBot(params.b) ? params.b : app.defaults.b,
-    seed: params.seed || app.defaults.seed,
-    step: Math.max(1, Math.min(60, Number(params.step) || 1)),
+    a: picked.a,
+    b: picked.b,
+    seed: picked.seed,
+    step: Math.max(1, Math.min(60, Math.floor(Number(params.step)) || 1)),
   };
+  if (!imported) app.current = { a: state.a, b: state.b, seed: state.seed };
   const duel = imported ? { log: imported.log, hash: imported.hash, checks: imported.checks } : app.duel(state.a, state.b, state.seed);
   const log = duel.log;
   const steps = duelTimeline(log);

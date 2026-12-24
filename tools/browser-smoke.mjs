@@ -188,6 +188,14 @@ try {
     assert.match(await text('.verify-chip'), /not re-run/);
   });
 
+  await check('the Replay tab opens the duel last watched in the arena', async () => {
+    await open('#/arena?a=sprint%401&b=marge%401&seed=5');
+    await page.click('nav a[data-screen=replay]');
+    await page.waitForSelector('section.replay');
+    assert.equal(await text('#seed-value'), '5');
+    assert.match(await text('.leg-table th:nth-child(4)'), /Sprint/i);
+  });
+
   await check('replay export button downloads the log', async () => {
     await open('#/replay?a=sprint%401&b=marge%401&seed=9');
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('text=Export JSON')]);

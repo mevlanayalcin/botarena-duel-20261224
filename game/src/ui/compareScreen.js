@@ -5,12 +5,13 @@ import { botSelect, fixed1, h, mount, signed } from './dom.js';
 
 /** Draws the comparison into `root`. params: x, y (bot keys), opp (3 keys, comma-separated), seeds (comma-separated). */
 export function renderCompareScreen(root, app, params) {
+  app.warnUnknownBots(params, ['x', 'y', 'opp']);
   const pick = (key, fallback) => (app.hasBot(key) ? key : fallback);
   const state = {
     x: pick(params.x, 'taktik@1'),
     y: pick(params.y, 'taktik@2'),
     opp: (params.opp ? params.opp.split(',') : ['sprint@1', 'marge@1', 'zufall-fix@1']).slice(0, 3).map((k, i) => pick(k, ['sprint@1', 'marge@1', 'zufall-fix@1'][i])),
-    seeds: (params.seeds ? params.seeds.split(',') : [...COMPARISON_SEEDS]).map((s) => app.cleanSeed(s)).filter(Boolean).slice(0, 12),
+    seeds: (params.seeds ? params.seeds.split(',') : [...COMPARISON_SEEDS]).map((s) => s.trim()).filter(Boolean).map((s) => app.cleanSeed(s)).slice(0, 12),
   };
   while (state.opp.length < 3) state.opp.push('sprint@1');
   const result = compareBotVersions(app.getBot(state.x), app.getBot(state.y), state.opp.map((k) => app.getBot(k)), state.seeds);
@@ -25,9 +26,9 @@ export function renderCompareScreen(root, app, params) {
     h('div.cmp-avg', {}, `avg ${fixed1(t.score / Math.max(1, t.duels))}`, other ? h('span.delta', {}, signed(Math.round((t.score - other.score) / Math.max(1, t.duels) * 10) / 10)) : null));
   const swing = result.changedOrders.reduce((s, c) => s + c.swing, 0);
 
-  const duelRows = result.duels.map((d) => h('tr', {},
+  const duelRows = result.duels.map((d) => h('tr', { title: 'Open version Y\'s duel (X: the X cell)', onclick: () => app.navigate('replay', { a: state.y, b: d.opponent, seed: d.seed, step: 1 }) },
     h('td', {}, app.labelOf(d.opponent)), h('td.mono', {}, d.seed),
-    h(`td.res.${d.x.result}`, {}, `${d.x.result} ${d.x.total}:${d.x.against}`),
+    h(`td.res.${d.x.result}`, { title: 'Open version X\'s duel', onclick: (e) => { e.stopPropagation(); app.navigate('replay', { a: state.x, b: d.opponent, seed: d.seed, step: 1 }); } }, `${d.x.result} ${d.x.total}:${d.x.against}`),
     h(`td.res.${d.y.result}`, {}, `${d.y.result} ${d.y.total}:${d.y.against}`),
     h(`td.${d.delta > 0 ? 'up' : d.delta < 0 ? 'down' : 'same'}`, {}, signed(d.delta)),
     h('td.muted.mono', {}, `${d.x.hash.slice(0, 4)}/${d.y.hash.slice(0, 4)}`)));

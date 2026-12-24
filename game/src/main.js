@@ -102,15 +102,28 @@ export function createApp() {
       return withColor;
     },
     navigate(screen, params = {}) {
-      location.hash = routeHash(screen, params);
+      const hash = routeHash(screen, params);
+      if (location.hash === hash && app.rerender) app.rerender();
+      else location.hash = hash;
+    },
+    /** The duel last shown in the arena or replay: the nav tabs open it, not the defaults. */
+    current: null,
+    pickDuel(params) {
+      const base = app.current ?? app.defaults;
+      const fromUrl = params.a || params.b || params.seed;
+      return {
+        a: app.hasBot(params.a) ? params.a : fromUrl ? app.defaults.a : base.a,
+        b: app.hasBot(params.b) ? params.b : fromUrl ? app.defaults.b : base.b,
+        seed: params.seed ? normalizeSeed(params.seed) : base.seed,
+      };
     },
     replaceParams(params) {
       const { screen } = parseRoute(location.hash);
       history.replaceState(null, '', routeHash(screen, params));
     },
     /** Says so when a link names a bot that is not loaded (a custom bot after a reload), instead of switching silently. */
-    warnUnknownBots(params) {
-      const missing = ['a', 'b'].map((k) => params[k]).filter((key) => key && !registry.has(key));
+    warnUnknownBots(params, keys = ['a', 'b']) {
+      const missing = keys.flatMap((k) => String(params[k] ?? '').split(',')).filter((key) => key && !registry.has(key));
       if (missing.length) app.toast(`Not loaded here: ${missing.join(', ')}. Showing the default bots instead; load custom bots on the Developer page.`);
     },
     toast(message) {
@@ -158,6 +171,7 @@ function start() {
     cleanup = SCREENS[screen].render(view, app, params) ?? (() => {});
     document.body.dataset.screen = screen;
   };
+  app.rerender = render;
   window.addEventListener('hashchange', render);
   render();
   window.botArena = app;

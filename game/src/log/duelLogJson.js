@@ -74,8 +74,9 @@ function shapeCheck(log) {
   if (!isObject(log.bots.A) || !isObject(log.bots.B)) return fail('bots must be objects');
   if (!isObject(log.totals)) return fail('totals missing');
   if (!Array.isArray(log.legs) || log.legs.length !== 2) return fail('needs exactly 2 legs');
-  for (const leg of log.legs) {
+  for (const [index, leg] of log.legs.entries()) {
     if (!isObject(leg)) return fail('every leg must be an object');
+    if (leg.leg !== index + 1) return fail('legs must be numbered 1 and 2');
     if (!Array.isArray(leg.rounds) || leg.rounds.length !== ORDERS_PER_DUEL) return fail(`leg ${leg.leg} needs 30 rounds`);
     if (!Array.isArray(leg.seats) || leg.seats.length !== 2) return fail(`leg ${leg.leg} needs 2 seats`);
     for (const round of leg.rounds) {

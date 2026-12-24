@@ -14,10 +14,11 @@ const SPEEDS = [
 /** Draws the arena into `root`; returns a cleanup function that stops playback. */
 export function renderArenaScreen(root, app, params) {
   app.warnUnknownBots(params);
+  const picked = app.pickDuel(params);
   const state = {
-    a: app.hasBot(params.a) ? params.a : app.defaults.a,
-    b: app.hasBot(params.b) ? params.b : app.defaults.b,
-    seed: params.seed || app.defaults.seed,
+    a: picked.a,
+    b: picked.b,
+    seed: picked.seed,
     step: Number.isInteger(Number(params.step)) ? Math.max(0, Math.min(60, Number(params.step))) : 0,
     speed: SPEEDS.some(([s]) => s === params.speed) ? params.speed : '1',
     playing: params.play === '1',
@@ -84,6 +85,7 @@ export function renderArenaScreen(root, app, params) {
 
   function draw() {
     const { log, hash } = duel;
+    app.current = { a: state.a, b: state.b, seed: state.seed };
     const names = app.namesFor(log, state.a, state.b);
     const step = state.step > 0 ? steps[state.step - 1] : null;
     const done = state.step === steps.length;
