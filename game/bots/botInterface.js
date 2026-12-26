@@ -1,8 +1,9 @@
 // The bot interface. A bot is a plain object (or an ES module's default export) with an id, a name,
 // a version and one synchronous function, bid(view, memory), that returns a whole-number bid or null
 // to pass. The engine calls it once per order, per leg, and never shows it the other bot's bid.
-import { runDuel } from '../engine/duelEngine.js';
-import { hashDuelLogFull, sha256Hex } from '../engine/duelLogHash.js';
+import { hashDuelLogFull, runDuel, sha256Hex } from '../rules/sealedBidDuel.js';
+
+export const BOT_INTERFACE = 'bid(view, memory) -> whole-number bid, or null (pass)';
 
 /** The visible state a bot receives on every order, field by field (shown on the developer page). */
 export const BOT_VIEW_FIELDS = Object.freeze([
@@ -18,8 +19,6 @@ export const BOT_VIEW_FIELDS = Object.freeze([
   ['random()', 'seeded random in [0,1): same seed, same numbers'],
   ['totalOrders, costPerUnit, startCapacity', '30, 3 and 24: the rules as numbers'],
 ]);
-
-export const BOT_INTERFACE_SIGNATURE = 'bid(view, memory) -> integer | null';
 
 /** A starting point for a new bot, loaded on the developer page as an ES module. */
 export const CUSTOM_BOT_TEMPLATE = `// A BotArena bot: an ES module whose default export has id, name, version and bid().
@@ -84,4 +83,104 @@ export function assertDeterministic(bot) {
     const second = hashDuelLogFull(runDuel(bot, probe, seed));
     if (first !== second) throw new Error(`not deterministic: the same seed (${seed}) gave two different duel logs. Use view.random() and memory, not Math.random, the clock or module-level state.`);
   }
+}
+
+// The built-in reference bots. Each is deterministic: its bid depends only on the visible view and
+// its own memory, and Zufall-fix draws only from view.random(), which the engine seeds from the duel seed.
+
+/** Sprint: bids one point above cost on every order it can carry, to win volume. */
+export const SPRINT = defineBot({
+  id: 'sprint',
+  name: 'Sprint',
+  version: '1',
+  color: '#4cc9f0',
+  description: 'Bids cost + 1 on every order it can carry: wins volume, earns 1 point an order.',
+  bid(view) {
+    if (view.capacity < view.size || view.ceiling <= view.cost) return null;
+    return view.cost + 1;
+  },
+});
+
+/** Marge: only bids on orders with a wide margin, and asks for most of it. */
+export const MARGE = defineBot({
+  id: 'marge',
+  name: 'Marge',
+  version: '1',
+  color: '#f72585',
+  description: 'Bids only when ceiling - cost is 6 or more, asking cost + 80% of that margin.',
+  bid(view) {
+    const margin = view.ceiling - view.cost;
+    if (view.capacity < view.size || margin < 6) return null;
+    return view.cost + Math.ceil(margin * 0.8);
+  },
+});
+
+/** Taktik v1: weighs capacity left against the orders left and bids harder when capacity is plentiful. */
+export const TAKTIK_V1 = defineBot({
+  id: 'taktik',
+  name: 'Taktik',
+  version: '1',
+  color: '#ffd166',
+  description: 'Compares capacity left with the units it expects to win; plentiful capacity bids low, scarce bids high.',
+  bid(view) {
+    const margin = view.ceiling - view.cost;
+    if (view.capacity < view.size || margin < 1) return null;
+    const expectedUnits = (view.ordersLeft + 1) * 1.5;
+    const pressure = view.capacity / Math.max(1, expectedUnits);
+    const share = pressure > 1.2 ? 0.2 : pressure > 0.7 ? 0.45 : 0.7;
+    if (pressure < 0.7 && margin / view.size < 2) return null;
+    return view.cost + Math.max(1, Math.round(margin * share));
+  },
+});
+
+/**
+ * Taktik v2: v1 plus a per-unit value floor that rises as capacity runs short, and an endgame that
+ * spends the units left. The version comparison screen pits it against v1.
+ */
+export const TAKTIK_V2 = defineBot({
+  id: 'taktik',
+  name: 'Taktik',
+  version: '2',
+  color: '#06d6a0',
+  description: 'v1 plus a per-unit margin floor that rises when capacity is short, and an endgame that spends what is left.',
+  bid(view) {
+    const margin = view.ceiling - view.cost;
+    if (view.capacity < view.size || margin < 1) return null;
+    const perUnit = margin / view.size;
+    const expectedUnits = (view.ordersLeft + 1) * 1.5;
+    const pressure = view.capacity / Math.max(1, expectedUnits);
+    if (view.ordersLeft < 4) return view.cost + Math.max(1, Math.floor(margin * 0.3));
+    const floor = pressure > 1.2 ? 0.5 : pressure > 0.7 ? 1.5 : 2.5;
+    if (perUnit < floor) return null;
+    const share = pressure > 1.2 ? 0.3 : pressure > 0.7 ? 0.5 : 0.65;
+    return view.cost + Math.max(1, Math.round(margin * share));
+  },
+});
+
+/** Zufall-fix: seeded pseudo-random bids, the same for the same seed every time. */
+export const ZUFALL_FIX = defineBot({
+  id: 'zufall-fix',
+  name: 'Zufall-fix',
+  version: '1',
+  color: '#b392f0',
+  description: 'Passes 20% of the time, else bids a seeded random price between cost + 1 and the ceiling.',
+  bid(view) {
+    const roll = view.random();
+    const price = view.random();
+    if (view.capacity < view.size || view.ceiling <= view.cost || roll < 0.2) return null;
+    return view.cost + 1 + Math.floor(price * (view.ceiling - view.cost));
+  },
+});
+
+/** Every built-in bot, in the order the menus list them. */
+export const BUILTIN_BOTS = Object.freeze([SPRINT, MARGE, TAKTIK_V1, TAKTIK_V2, ZUFALL_FIX]);
+
+/** A bot's key in menus and links: id@version (Taktik v1 and v2 share an id). */
+export function botKey(bot) {
+  return `${bot.id}@${bot.version}`;
+}
+
+/** The label shown everywhere: name plus version when it is not 1, or always for bots with several versions. */
+export function botLabel(bot) {
+  return bot.id === 'taktik' || bot.version !== '1' ? `${bot.name} v${bot.version}` : bot.name;
 }

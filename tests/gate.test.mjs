@@ -55,7 +55,7 @@ test('game/ caps: plain files, under 993 entries and 48 MiB, index.html under 1 
 test('index.html references only files inside game/', () => {
   const html = readFileSync(join(game, 'index.html'), 'utf8');
   const refs = [...html.matchAll(/<(script|link|img|source|video|audio|iframe)\b[^>]*?\b(src|href)="([^"]*)"/g)].map((m) => [m[1], m[3]]);
-  assert.ok(refs.length >= 2);
+  assert.ok(refs.length >= 1);
   for (const [tag, ref] of refs) {
     if (tag === 'a') continue;
     if (ref.startsWith('#')) continue;

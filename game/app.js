@@ -1,24 +1,12 @@
 // BotArena app shell: the bot registry, the duel cache, hash routing (#/arena, #/replay, #/leaderboard,
 // #/compare, #/developer) and the shared helpers every screen gets as `app`.
-import { runDuel } from './engine/duelEngine.js';
-import { normalizeSeed } from './engine/seededRandom.js';
-import { hashDuelLog } from './engine/duelLogHash.js';
-import { loadBotModuleFromSource } from './bots/botInterface.js';
-import { BUILTIN_BOTS, botKey, botLabel } from './bots/builtinBots.js';
+import { hashDuelLog, normalizeSeed, runDuel } from './rules/sealedBidDuel.js';
+import { BUILTIN_BOTS, botKey, botLabel, loadBotModuleFromSource } from './bots/botInterface.js';
 import { exportDuelLogJson, importDuelLogJson } from './log/duelLogJson.js';
-import { renderArenaScreen } from './ui/arenaScreen.js';
-import { renderReplayScreen } from './ui/replayScreen.js';
-import { renderLeaderboardScreen } from './ui/leaderboardScreen.js';
-import { renderCompareScreen } from './ui/compareScreen.js';
-import { renderDeveloperScreen } from './ui/developerScreen.js';
+import { arenaScreen as arena, compareScreen as compare, developerScreen as developer, leaderboardScreen as leaderboard, replayScreen as replay } from './screens.js';
 
-const SCREENS = {
-  arena: { title: 'Arena', render: renderArenaScreen },
-  replay: { title: 'Replay', render: renderReplayScreen },
-  leaderboard: { title: 'Leaderboard', render: renderLeaderboardScreen },
-  compare: { title: 'Version comparison', render: renderCompareScreen },
-  developer: { title: 'Developer', render: renderDeveloperScreen },
-};
+const SCREENS = { arena, replay, leaderboard, compare, developer };
+const TITLES = { arena: 'Arena', replay: 'Replay', leaderboard: 'Leaderboard', compare: 'Version comparison', developer: 'Developer' };
 const CUSTOM_COLORS = ['#ff9f1c', '#2ec4b6', '#e76f51', '#a3e635', '#38bdf8'];
 
 /** Creates the `app` object the screens use. Exported for the tests' sake: it touches no DOM until run. */
@@ -127,7 +115,7 @@ export function createApp() {
       if (missing.length) app.toast(`Not loaded here: ${missing.join(', ')}. Showing the default bots instead; load custom bots on the Developer page.`);
     },
     toast(message) {
-      const el = document.getElementById('toast');
+      const el = document.querySelector('.toast');
       if (!el) return;
       el.textContent = message;
       el.hidden = false;
@@ -161,14 +149,14 @@ export function parseRoute(hash) {
 
 function start() {
   const app = createApp();
-  const view = document.getElementById('view');
+  const view = document.querySelector('main.view');
   let cleanup = () => {};
   const render = () => {
     const { screen, params } = parseRoute(location.hash);
     cleanup();
     for (const link of document.querySelectorAll('[data-screen]')) link.classList.toggle('active', link.dataset.screen === screen);
-    document.title = `BotArena · ${SCREENS[screen].title}`;
-    cleanup = SCREENS[screen].render(view, app, params) ?? (() => {});
+    document.title = `BotArena · ${TITLES[screen]}`;
+    cleanup = SCREENS[screen](view, app, params) ?? (() => {});
     document.body.dataset.screen = screen;
   };
   app.rerender = render;

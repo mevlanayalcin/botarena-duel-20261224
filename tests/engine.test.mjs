@@ -2,15 +2,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  COST_PER_UNIT, ORDERS_PER_DUEL, START_CAPACITY, TIE_PRIORITY_SEAT,
-  duelStats, duelTimeline, explainRound, generateOrders, orderCost, resolveOrder, runDuel, validateBid,
-} from '../game/src/engine/duelEngine.js';
-import { canonicalJson, hashDuelLog, hashDuelLogFull, sha256Hex } from '../game/src/engine/duelLogHash.js';
-import { createSeededRandom, hashSeedText, normalizeSeed } from '../game/src/engine/seededRandom.js';
-import { BUILTIN_BOTS, MARGE, SPRINT, TAKTIK_V1, TAKTIK_V2, ZUFALL_FIX, botKey } from '../game/src/bots/builtinBots.js';
-import { defineBot } from '../game/src/bots/botInterface.js';
+  COST_PER_UNIT, ORDERS_PER_DUEL, ORDER_SIZE_RANGE, PRICE_CEILING_RANGE, RULES, START_CAPACITY, TIE_PRIORITY_SEAT,
+  canonicalJson, createSeededRandom, duelStats, duelTimeline, explainRound, generateOrders, hashDuelLog, hashDuelLogFull,
+  hashSeedText, normalizeSeed, orderCost, resolveOrder, runDuel, sha256Hex, validateBid,
+} from '../game/rules/sealedBidDuel.js';
+import { BUILTIN_BOTS, MARGE, SPRINT, TAKTIK_V1, TAKTIK_V2, ZUFALL_FIX, botKey, defineBot } from '../game/bots/botInterface.js';
 
 const bot = (id, fn) => defineBot({ id, name: id, version: '1', bid: fn });
+test('RULES spells the brief: 30 orders, 1-5 units, ceilings 8-28, 24 units, 3 a unit, ties to seat 1', () => {
+  assert.deepEqual({ ...RULES }, { orders: 30, size: [1, 5], ceiling: [8, 28], capacity: 24, unitCost: 3 });
+  assert.ok(Object.isFrozen(RULES) && Object.isFrozen(RULES.size) && Object.isFrozen(RULES.ceiling));
+  assert.equal(ORDERS_PER_DUEL, 30);
+  assert.equal(START_CAPACITY, 24);
+  assert.equal(COST_PER_UNIT, 3);
+  assert.deepEqual([...ORDER_SIZE_RANGE], [1, 5]);
+  assert.deepEqual([...PRICE_CEILING_RANGE], [8, 28]);
+  assert.equal(TIE_PRIORITY_SEAT, 1);
+});
+
 const SEEDS = Array.from({ length: 40 }, (_, i) => `fuzz-${i}`).concat(['1', '0', '20261224', 'ä ö ü 🎲', ' spaced ', 'x'.repeat(80)]);
 
 test('orders: 30 per seed, sizes 1-5, ceilings 8-28, same seed same orders', () => {

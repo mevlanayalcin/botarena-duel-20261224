@@ -2,18 +2,13 @@
 // its shape, its SHA-256 against the hash it carries, its orders against its seed, every round
 // re-decided by the engine's own rules from the bids it records (every shown field compared), and,
 // when both bots are known here, the whole duel re-run from the seed, which must give the same hash.
-import { DUEL_LOG_FORMAT, ORDERS_PER_DUEL, START_CAPACITY, generateOrders, orderCost, resolveOrder, runDuel, validateBid } from '../engine/duelEngine.js';
-import { canonicalJson, hashDuelLog, hashDuelLogFull } from '../engine/duelLogHash.js';
+import {
+  DUEL_LOG_FORMAT, ORDERS_PER_DUEL, START_CAPACITY, canonicalJson, generateOrders, hashDuelLog, hashDuelLogFull, orderCost, resolveOrder, runDuel, validateBid,
+} from '../rules/sealedBidDuel.js';
 
 /** The duel log as JSON text, with its full SHA-256 in logHash (the hash of everything else). */
 export function exportDuelLogJson(log) {
   return `${JSON.stringify({ ...log, logHash: hashDuelLogFull(log) }, null, 2)}\n`;
-}
-
-/** A file name for an exported log: botarena-<A>-vs-<B>-seed-<seed>-<hash>.json */
-export function duelLogFileName(log) {
-  const safe = (s) => String(s).replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 24);
-  return `botarena-${safe(log.bots.A.name)}-vs-${safe(log.bots.B.name)}-seed-${safe(log.seed)}-${hashDuelLog(log)}.json`;
 }
 
 /**
@@ -130,4 +125,10 @@ function rulesCheck(log) {
   const winner = totals.A === totals.B ? 'draw' : totals.A > totals.B ? 'A' : 'B';
   if (totals.A !== log.totals?.A || totals.B !== log.totals?.B || winner !== log.winner) return { name: 'rules', ok: false, detail: 'totals or winner do not add up' };
   return { name: 'rules', ok: true, detail: '60 rounds re-decided: bids, winners, capacity, scores agree' };
+}
+
+/** A file name for an exported log: botarena-<A>-vs-<B>-seed-<seed>-<hash>.json */
+export function duelLogFileName(log) {
+  const safe = (s) => String(s).replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 24);
+  return `botarena-${safe(log.bots.A.name)}-vs-${safe(log.bots.B.name)}-seed-${safe(log.seed)}-${hashDuelLog(log)}.json`;
 }

@@ -1,13 +1,13 @@
 // Leaderboard, version comparison, JSON export/import and routing tests. Run: node --test tests/*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runDuel } from '../game/src/engine/duelEngine.js';
-import { hashDuelLogFull } from '../game/src/engine/duelLogHash.js';
-import { BUILTIN_BOTS, MARGE, SPRINT, TAKTIK_V1, TAKTIK_V2, ZUFALL_FIX, botKey } from '../game/src/bots/builtinBots.js';
-import { POINTS_PER_DRAW, POINTS_PER_WIN, leagueSeeds, runRoundRobin } from '../game/src/league/roundRobinLeaderboard.js';
-import { compareBotVersions, diffOrders } from '../game/src/league/versionComparison.js';
-import { duelLogFileName, exportDuelLogJson, importDuelLogJson } from '../game/src/log/duelLogJson.js';
-import { createApp, parseRoute, routeHash } from '../game/src/main.js';
+import { runDuel } from '../game/rules/sealedBidDuel.js';
+import { hashDuelLogFull } from '../game/rules/sealedBidDuel.js';
+import { BUILTIN_BOTS, MARGE, SPRINT, TAKTIK_V1, TAKTIK_V2, ZUFALL_FIX, botKey } from '../game/bots/botInterface.js';
+import { POINTS_PER_DRAW, POINTS_PER_WIN, leagueSeeds, runRoundRobin } from '../game/league/roundRobinAndVersionDiff.js';
+import { compareBotVersions, diffOrders } from '../game/league/roundRobinAndVersionDiff.js';
+import { duelLogFileName, exportDuelLogJson, importDuelLogJson } from '../game/log/duelLogJson.js';
+import { createApp, parseRoute, routeHash } from '../game/app.js';
 
 const findBuiltin = (identity) => BUILTIN_BOTS.find((b) => b.id === identity.id && b.version === identity.version) ?? null;
 
@@ -195,7 +195,7 @@ test('import compares every shown field: price, tie, winner side, amounts and or
 });
 
 test('custom bots must be deterministic', async () => {
-  const { assertDeterministic, defineBot } = await import('../game/src/bots/botInterface.js');
+  const { assertDeterministic, defineBot } = await import('../game/bots/botInterface.js');
   assert.doesNotThrow(() => assertDeterministic(TAKTIK_V2));
   assert.doesNotThrow(() => assertDeterministic(ZUFALL_FIX));
   let counter = 0;

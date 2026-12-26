@@ -1,7 +1,6 @@
-// The duel engine: sealed-bid delivery orders, exactly as the BotArena brief states them.
+// The rules of a BotArena duel, exactly as the brief states them, and the engine that plays them.
 // Pure functions with no DOM, clock or Math.random, so the browser and the Node tests run the same code.
 //
-// Rules (see RULES_SUMMARY, shown in the app):
 //  - 30 orders; each needs 1-5 capacity units and pays at most a ceiling of 8-28 points.
 //  - Each bot starts each leg with 24 capacity units.
 //  - Per order a bot sees size, ceiling and its own capacity left, and hands in one hidden whole-number bid or passes.
@@ -9,15 +8,18 @@
 //  - The lowest valid bid wins; equal bids go to seat 1 (fixed seat priority). No valid bid: nobody gets it.
 //  - The winner spends the capacity and earns its bid minus its cost.
 //  - The same 30 orders are played twice with the seats swapped; the higher total wins, equal totals draw.
-import { createSeededRandom, normalizeSeed, randomInt } from './seededRandom.js';
+// The seeded random stream and the SHA-256 of the duel log live here too: a duel is a pure function of
+// its two bots and its seed.
 
-export const ORDERS_PER_DUEL = 30;
-export const START_CAPACITY = 24;
-export const COST_PER_UNIT = 3;
-export const ORDER_SIZE_RANGE = Object.freeze([1, 5]);
-export const PRICE_CEILING_RANGE = Object.freeze([8, 28]);
-/** Which seat wins equal valid bids. Fixed for every order of every duel. */
+export const RULES = { orders: 30, size: [1, 5], ceiling: [8, 28], capacity: 24, unitCost: 3 };
+/** Which seat wins equal valid bids. Fixed for every order of every duel, and shown on every screen. */
 export const TIE_PRIORITY_SEAT = 1;
+export const ORDERS_PER_DUEL = RULES.orders;
+export const START_CAPACITY = RULES.capacity;
+export const COST_PER_UNIT = RULES.unitCost;
+export const ORDER_SIZE_RANGE = Object.freeze(RULES.size);
+export const PRICE_CEILING_RANGE = Object.freeze(RULES.ceiling);
+Object.freeze(RULES);
 export const DUEL_LOG_FORMAT = 'botarena/duel-log@1';
 
 export const RULES_SUMMARY = Object.freeze([
@@ -268,4 +270,125 @@ export function duelStats(log) {
 
 function blank() {
   return { won: 0, units: 0, points: 0, passes: 0, invalid: 0 };
+}
+
+// Seeded pseudo-random numbers: the only source of chance in BotArena. The same seed text always
+// gives the same stream on every machine (32-bit integer maths only, no Math.random, no clock).
+
+/** Hashes any seed text to a 32-bit unsigned integer (xmur3-style string mixer). */
+export function hashSeedText(text) {
+  const s = String(text);
+  let h = 1779033703 ^ s.length;
+  for (let i = 0; i < s.length; i += 1) {
+    h = Math.imul(h ^ s.charCodeAt(i), 3432918353);
+    h = (h << 13) | (h >>> 19);
+  }
+  h = Math.imul(h ^ (h >>> 16), 2246822507);
+  h = Math.imul(h ^ (h >>> 13), 3266489909);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+/** A mulberry32 generator: returns a function giving floats in [0, 1). */
+export function createSeededRandom(seedText) {
+  let state = hashSeedText(seedText);
+  return function next() {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A whole number in [min, max], both ends included, drawn from `random`. */
+export function randomInt(random, min, max) {
+  return min + Math.floor(random() * (max - min + 1));
+}
+
+/** Seeds are shown and stored as trimmed text; an empty seed falls back to "1". */
+export function normalizeSeed(seed) {
+  const text = String(seed ?? '').trim();
+  return text === '' ? '1' : text.slice(0, 64);
+}
+
+// The duel-log hash: SHA-256 of the log's canonical JSON (sorted keys, no spaces), shown short.
+// Written out here (synchronous, no crypto.subtle) so the hash is the same in the page, from a
+// file:// or http:// origin, and in Node's tests.
+
+/** Short hash shown in the app: the first 12 hex digits of hashDuelLogFull. */
+export function hashDuelLog(log) {
+  return hashDuelLogFull(log).slice(0, 12);
+}
+
+/** The full 64-hex-digit SHA-256 of canonicalJson(log). */
+export function hashDuelLogFull(log) {
+  return sha256Hex(canonicalJson(log));
+}
+
+/** JSON with object keys sorted and no whitespace: one spelling per value. */
+export function canonicalJson(value) {
+  if (value === null || typeof value === 'boolean' || typeof value === 'string') return JSON.stringify(value);
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) throw new TypeError('canonicalJson: non-finite number');
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (typeof value === 'object') {
+    const keys = Object.keys(value).filter((k) => value[k] !== undefined).sort();
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(',')}}`;
+  }
+  throw new TypeError(`canonicalJson: cannot encode ${typeof value}`);
+}
+
+const K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+/** SHA-256 of a text's UTF-8 bytes, as 64 lowercase hex digits. */
+export function sha256Hex(text) {
+  const data = new TextEncoder().encode(text);
+  const bitLength = data.length * 8;
+  const padded = new Uint8Array((((data.length + 9 + 63) >> 6) << 6));
+  padded.set(data);
+  padded[data.length] = 0x80;
+  const view = new DataView(padded.buffer);
+  view.setUint32(padded.length - 8, Math.floor(bitLength / 4294967296));
+  view.setUint32(padded.length - 4, bitLength >>> 0);
+  const h = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+  const w = new Uint32Array(64);
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let offset = 0; offset < padded.length; offset += 64) {
+    for (let i = 0; i < 16; i += 1) w[i] = view.getUint32(offset + i * 4);
+    for (let i = 16; i < 64; i += 1) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, hh] = h;
+    for (let i = 0; i < 64; i += 1) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (hh + S1 + ch + K[i] + w[i]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      hh = g;
+      g = f;
+      f = e;
+      e = (d + t1) >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (t1 + t2) >>> 0;
+    }
+    h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
+  }
+  return Array.from(h, (x) => x.toString(16).padStart(8, '0')).join('');
 }

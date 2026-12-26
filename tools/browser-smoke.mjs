@@ -31,7 +31,7 @@ try {
   const open = async (hash) => {
     await page.goto('about:blank');
     await page.goto(`${server.origin}/index.html${hash}`);
-    await page.waitForSelector('#view > section');
+    await page.waitForSelector('main.view > section');
   };
   const text = (sel) => page.locator(sel).first().innerText();
 
@@ -63,6 +63,49 @@ try {
     await page.click('text=Next seed');
     assert.equal(await text('#seed-value'), 'abc-1');
     assert.notEqual(await text('#log-hash'), h1);
+  });
+
+  await check('arena: on all 60 orders the bid ladder, the bid checks and the winner agree', async () => {
+    await open('#/arena?a=taktik%402&b=zufall-fix%401&seed=20261224&step=1');
+    for (let step = 1; step <= 60; step += 1) {
+      const seen = await page.evaluate(() => {
+        const pins = [...document.querySelectorAll('.ladder .pin')].map((p) => ({ win: p.classList.contains('win'), bad: p.classList.contains('bad'), amount: Number(/(\d+)$/.exec(p.innerText.trim())[1]) }));
+        const checks = [...document.querySelectorAll('.bot-panel .checks')].map((c) => ({ ok: c.querySelectorAll('.ok').length, bad: c.querySelectorAll('.bad').length }));
+        return { pins, checks, banner: document.querySelector('.result-banner').innerText };
+      });
+      const valid = seen.pins.filter((p) => !p.bad).map((p) => p.amount);
+      const winner = /wins at (\d+)/.exec(seen.banner);
+      if (winner) {
+        assert.equal(Number(winner[1]), Math.min(...valid), `step ${step}: the winning price is the lowest valid bid`);
+        assert.equal(seen.pins.filter((p) => p.win).length, 1, `step ${step}: one winning pin`);
+      } else {
+        assert.equal(valid.length, 0, `step ${step}: nobody wins only when no bid is valid`);
+      }
+      for (const c of seen.checks) assert.ok(c.bad === 0 || c.ok < 3, `step ${step}: a bid with a failed check is not shown as passing all three`);
+      await page.keyboard.press('ArrowRight');
+    }
+  });
+
+  await check('arena: the cover order shows both sealed bids passing their three checks', async () => {
+    await open('#/arena?a=taktik%402&b=marge%401&seed=20261224&step=48');
+    const panels = await page.locator('.bot-panel .checks').allInnerTexts();
+    assert.match(panels[0], /✓ 16 > cost 6/);
+    assert.match(panels[1], /✓ 18 ≤ ceiling 21/);
+    assert.match(await text('.result-banner'), /Taktik v2 wins at 16/);
+    assert.equal(await page.locator('.rules-card li').count(), 6);
+  });
+
+  await check('narrow window (800 x 500, the screenshots\' zoom): no screen overflows sideways', async () => {
+    await page.setViewportSize({ width: 800, height: 500 });
+    try {
+      for (const hash of ['#/arena', '#/replay?a=taktik%402&b=marge%401&seed=20261224&step=17', '#/leaderboard?count=4', '#/compare', '#/developer']) {
+        await open(hash);
+        const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+        assert.ok(wide <= 800, `${hash}: ${wide}px wide`);
+      }
+    } finally {
+      await page.setViewportSize({ width: 1280, height: 800 });
+    }
   });
 
   await check('replay steps and verifies', async () => {

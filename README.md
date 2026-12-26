@@ -28,11 +28,11 @@ Any static HTTP server works too (`python3 -m http.server -d game 8080`). Chrome
 | Payoff | the winner spends the units and earns its bid − cost |
 | Legs | the same 30 orders are played twice with the seats swapped; higher total wins, equal totals draw |
 
-The rules live in one pure module, [`game/src/engine/duelEngine.js`](game/src/engine/duelEngine.js) (`validateBid`, `resolveOrder`, `runDuel`), which the app and the tests share.
+The rules live in one pure module, [`game/rules/sealedBidDuel.js`](game/rules/sealedBidDuel.js) (`RULES`, `validateBid`, `resolveOrder`, `runDuel`), which the app and the tests share. On screen, every order shows the rules at work: each sealed bid with its three checks (above cost, not above the ceiling, enough capacity), a bid ladder that marks the invalid zone at or below cost, the valid zone up to the ceiling and both bids, and the numbered rules beside the duel.
 
 ## Screens
 
-1. **Arena** (`#/arena`): choose bot A, bot B and a seed; play, pause, step forward and back (or ← → and space). Both sealed bids, the winner, capacity bars, leg and total scores, a score race chart and a 2 × 30 timeline are shown for every order.
+1. **Arena** (`#/arena`): choose bot A, bot B and a seed; play, pause, step forward and back (or ← → and space). Both sealed bids with their rule checks, the bid ladder, the winner and its gain (bid − cost), capacity bars, leg and total scores, the numbered rules and a 2 × 30 timeline are shown for every order.
 2. **Replay** (`#/replay`): open any finished duel from bots + seed (or from an imported JSON log), scrub all 60 orders, and read why each order was won, lost or left unclaimed. The seed and the duel-log hash are shown large, with a check that a fresh re-run from the seed gives the identical log.
 3. **Leaderboard** (`#/leaderboard`): round-robin of all built-in bots (optionally your custom bots too) on N seeds; every duel plays both seat orders. A bot's seeded randomness depends on seed, seat and bot, not on the leg, so duel(B, A) is exactly duel(A, B) with its legs swapped (tested for every pairing) and each pair is counted once per seed. Wins, draws, losses, league points (3 / 1 / 0), average score, average conceded, and a head-to-head grid whose cells open the replay.
 4. **Version comparison** (`#/compare`): version X and version Y each duel the same three opponents on the same seeds. Shows W/D/L and averages for both, the per-duel score difference and every order whose result changed (click one to replay it).
@@ -82,7 +82,7 @@ export default {
 ## Add a bot
 
 - **In the app:** open *Developer*, write the module in the editor and press **Load bot**. It joins every bot menu (arena, replay, leaderboard with "include custom bots", version comparison). The bot's id gets a short hash of its source, so two versions never collide. Loading plays two probe duels twice and refuses a bot whose logs differ (module-level state, `Math.random`, the clock). A *Y source* card on the comparison screen loads any built-in bot into the editor to fork it.
-- **Permanently:** add it to [`game/src/bots/builtinBots.js`](game/src/bots/builtinBots.js) with `defineBot({ id, name, version, color, description, bid })` and list it in `BUILTIN_BOTS`. A new version of a bot keeps its `id` and raises `version` (like Taktik v1 and v2).
+- **Permanently:** add it to [`game/bots/botInterface.js`](game/bots/botInterface.js) with `defineBot({ id, name, version, color, description, bid })` and list it in `BUILTIN_BOTS`. A new version of a bot keeps its `id` and raises `version` (like Taktik v1 and v2).
 
 ## Duel log JSON
 
@@ -99,17 +99,20 @@ node tools/capture-screenshots.mjs   # re-captures screenshots/ from the running
 ## Layout
 
 ```
-game/                  the app (open game/index.html through any static server)
-  index.html, styles.css
-  src/main.js          app shell: bot registry, duel cache, routing
-  src/engine/          duelEngine.js (rules), seededRandom.js, duelLogHash.js (SHA-256, canonical JSON)
-  src/bots/            botInterface.js (interface, module loader), builtinBots.js
-  src/league/          roundRobinLeaderboard.js, versionComparison.js
-  src/log/             duelLogJson.js (export, import, verification)
-  src/ui/              one module per screen, plus shared duel views
-main.ts                make.fun entrypoint: copies game/ and screenshots/ and writes dossier.json
-vendor/makefun-game.ts make.fun's dossier library, unchanged
+game/                        the app (open game/index.html through any static server)
+  index.html                 page shell and stylesheet (wide, mid-size and narrow layouts)
+  app.js                     app shell: bot registry, duel cache, hash routing of the five screens
+  rules/sealedBidDuel.js     RULES, validateBid, resolveOrder, runDuel, seeded random, SHA-256 log hash
+  bots/botInterface.js       the bot interface, module loader, determinism probe, the five built-in bots
+  log/duelLogJson.js         exportDuelLogJson, importDuelLogJson (five checks before a replay opens)
+  screens.js                 Arena, Replay, Leaderboard, Version comparison, Developer
+  league/roundRobinAndVersionDiff.js   runRoundRobin, compareBotVersions, diffOrders
+main.ts                      make.fun entrypoint: copies game/ and screenshots/ and writes dossier.json
+vendor/makefun-game.ts       make.fun's dossier library, unchanged
 ```
+
+Screenshots: `node tools/capture-screenshots.mjs` takes the arena in a 1280 × 800 window and the other three
+screens at 125 % zoom (a 1024 × 640 window), as `shots.json` lists them.
 
 ## Credits and license
 
