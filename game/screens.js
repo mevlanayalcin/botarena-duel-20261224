@@ -1,6 +1,6 @@
 // The five screens: Arena (live duel), Replay, Leaderboard, Version comparison and Developer, with the
 // pieces they share and the small DOM helpers. Every number they show comes from the engine's duel log.
-import { COST_PER_UNIT, ORDERS_PER_DUEL, PRICE_CEILING_RANGE, RULES_SUMMARY, START_CAPACITY, TIE_PRIORITY_SEAT, duelTimeline, explainRound, sha256Hex } from './rules/sealedBidDuel.js';
+import { COST_PER_UNIT, ORDERS_PER_DUEL, PRICE_CEILING_RANGE, RULES_SUMMARY, START_CAPACITY, TIE_PRIORITY_SEAT, duelTimeline, explainRound, sha256Hex, winningBidRange } from './rules/sealedBidDuel.js';
 import { BOT_INTERFACE, BOT_VIEW_FIELDS, CUSTOM_BOT_TEMPLATE } from './bots/botInterface.js';
 import { duelLogFileName, exportDuelLogJson } from './log/duelLogJson.js';
 import { COMPARISON_SEEDS, POINTS_PER_DRAW, POINTS_PER_WIN, compareBotVersions, leagueSeeds, runRoundRobin } from './league/roundRobinAndVersionDiff.js';
@@ -614,8 +614,20 @@ export function bidLadder(round, seats, names) {
       zone(round.cost, round.ceiling, 'ok', round.ceiling > round.cost ? `valid ${round.cost + 1}–${round.ceiling}` : '', 'valid'),
       zone(round.ceiling, top, 'high', `> ${round.ceiling}`, `> ${round.ceiling}`),
       pins),
-    h('div.ladder-foot', {}, h('span', {}, 'lowest valid bid wins'), passed.length ? h('span.passed', {}, passed.join(' · ')) : null),
+    h('div.ladder-foot', {}, h('span', {}, passed.length ? `lowest valid bid wins · ${passed.join(' · ')}` : 'lowest valid bid wins'), flipNote(round, seats, names)),
   );
+}
+
+/** Why the order went the way it did, from the other side: the bids that would have won it instead. */
+function flipNote(round, seats, names) {
+  const losers = round.winnerSeat === null ? [1, 2] : [3 - round.winnerSeat];
+  const parts = losers.map((seat) => {
+    const r = winningBidRange(round, seat);
+    const who = names[seats[seat - 1]];
+    if (r.from === null) return `${who} could not win it: ${r.reason}`;
+    return `${who} would have won with ${r.from === r.to ? r.from : `${r.from}–${r.to}`}`;
+  });
+  return h('span.flip', {}, parts.join(' · '));
 }
 
 /** Two rows of 30 cells, one per order of each leg, coloured by who won; click to jump. */

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   COST_PER_UNIT, ORDERS_PER_DUEL, ORDER_SIZE_RANGE, PRICE_CEILING_RANGE, RULES, START_CAPACITY, TIE_PRIORITY_SEAT,
   canonicalJson, createSeededRandom, duelStats, duelTimeline, explainRound, generateOrders, hashDuelLog, hashDuelLogFull,
-  hashSeedText, normalizeSeed, orderCost, resolveOrder, runDuel, sha256Hex, validateBid,
+  hashSeedText, normalizeSeed, orderCost, resolveOrder, runDuel, sha256Hex, validateBid, winningBidRange,
 } from '../game/rules/sealedBidDuel.js';
 import { BUILTIN_BOTS, MARGE, SPRINT, TAKTIK_V1, TAKTIK_V2, ZUFALL_FIX, botKey, defineBot } from '../game/bots/botInterface.js';
 
@@ -271,4 +271,38 @@ test('stress: 2,000 duels stay within the rules and run fast', () => {
   }
   assert.equal(n, 2000);
   assert.ok(Date.now() - started < 15000, 'under 15 s');
+});
+
+test('winningBidRange: exactly the bids in its range would have won the order, the rival bid held', () => {
+  let ranges = 0;
+  let none = 0;
+  for (const seed of SEEDS.slice(0, 12)) {
+    for (const [a, b] of [[TAKTIK_V2, ZUFALL_FIX], [MARGE, SPRINT], [TAKTIK_V1, TAKTIK_V2]]) {
+      for (const leg of runDuel(a, b, seed).legs) {
+        for (const round of leg.rounds) {
+          const order = { size: round.size, ceiling: round.ceiling };
+          for (const seat of [1, 2]) {
+            if (round.winnerSeat === seat) continue;
+            const before = round.capacity[seat - 1];
+            const r = winningBidRange(round, seat);
+            const wins = (amount) => {
+              const mine = validateBid(amount, order, before);
+              const pair = seat === 1 ? [mine, round.bids[1]] : [round.bids[0], mine];
+              return resolveOrder(order, ...pair).winnerSeat === seat;
+            };
+            const winning = [];
+            for (let amount = 0; amount <= 40; amount += 1) if (wins(amount)) winning.push(amount);
+            if (r.from === null) {
+              none += 1;
+              assert.deepEqual(winning, [], `${seed} leg ${leg.leg} order ${round.order} seat ${seat}: ${r.reason}`);
+            } else {
+              ranges += 1;
+              assert.deepEqual(winning, Array.from({ length: r.to - r.from + 1 }, (_, i) => r.from + i));
+            }
+          }
+        }
+      }
+    }
+  }
+  assert.ok(ranges > 100 && none > 20, `${ranges} ranges, ${none} without one`);
 });

@@ -139,7 +139,9 @@ h3 { margin: 6px 0 8px; font-size: 16px; color: var(--muted); text-transform: up
 .pin.up .pin-label { bottom: 34px; }
 .pin.down .pin-label { top: 34px; }
 .pin.win .pin-label::after { content: ' ✓'; }
-.ladder-foot { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.ladder-foot { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.ladder-foot .flip { color: var(--accent); font-weight: 700; text-align: right; }
+.ladder-foot > span:first-child { white-space: nowrap; }
 .band-note { margin-left: auto; text-align: right; color: var(--muted); font: 600 15px/1.4 var(--sans); }
 .arena .tl-cell { height: 30px; }
 .arena .timeline { margin-top: 10px; }
@@ -215,7 +217,7 @@ td.same { color: var(--muted); }
 /* developer */
 .dev-grid { display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 14px; }
 .dev-col { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.sig { background: var(--panel-2); padding: 10px; border-radius: 8px; color: var(--accent); margin: 0; font-size: 15px; }
+.sig { background: var(--panel-2); padding: 10px; border-radius: 8px; color: var(--accent); margin: 0; font-size: 15px; white-space: pre-wrap; }
 .fields { border-collapse: collapse; font-size: 13px; }
 .fields td { padding: 3px 6px; border-top: 1px solid var(--line); vertical-align: top; }
 .fields code { color: #7dd3fc; }
@@ -259,6 +261,8 @@ textarea.code.json { min-height: 150px; font-size: 12px; }
   .tagline { display: none; }
   main { padding: 10px 16px 14px; }
   .replay .chip-value { font-size: 44px; }
+  .replay .result-banner { font-size: 20px; white-space: nowrap; padding: 8px 12px; }
+  .replay .tie { font-size: 12px; }
   .replay .verify-chip { font-size: 15px; max-width: 250px; padding: 8px 10px; }
   .screen.replay { display: flex; flex-direction: column; }
   .replay .setup-bar { order: 0; }

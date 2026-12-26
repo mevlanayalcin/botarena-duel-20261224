@@ -224,6 +224,27 @@ export function duelTimeline(log) {
   return steps;
 }
 
+/**
+ * What would have flipped an order for one seat, the other seat's bid held as it was: the range of
+ * whole-number bids that seat could have made to win it ({ seat, from, to }), or why none would have
+ * ({ seat, from: null, to: null, reason }). A bid must still be valid: above cost, not above the
+ * ceiling, with the capacity the seat had before the order; to beat a valid rival bid it must be
+ * lower, or equal from the seat with tie priority.
+ */
+export function winningBidRange(round, seat) {
+  const before = round.capacity[seat - 1] + (round.winnerSeat === seat ? round.size : 0);
+  if (before < round.size) return { seat, from: null, to: null, reason: `needs ${round.size} units, had ${before}` };
+  const rival = round.bids[2 - seat];
+  let to = round.ceiling;
+  if (rival.status === 'bid') to = Math.min(to, seat === TIE_PRIORITY_SEAT ? rival.amount : rival.amount - 1);
+  const from = round.cost + 1;
+  if (from > to) {
+    const reason = round.ceiling <= round.cost ? `ceiling ${round.ceiling} is not above cost ${round.cost}` : `no valid bid ${seat === TIE_PRIORITY_SEAT ? 'up to' : 'below'} ${rival.amount}`;
+    return { seat, from: null, to: null, reason };
+  }
+  return { seat, from, to };
+}
+
 /** A plain-words reason why an order was won, lost or left unclaimed. `names` maps 'A'/'B' to bot names. */
 export function explainRound(round, seats, names) {
   const who = (seat) => `${names[seats[seat - 1]]} (seat ${seat})`;
